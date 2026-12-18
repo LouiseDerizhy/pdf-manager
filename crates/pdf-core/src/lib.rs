@@ -5,12 +5,15 @@
 //! This crate must not depend on Tauri.
 
 pub mod error;
+pub mod extract;
 pub mod inspect;
 pub mod naming;
 pub mod progress;
 pub mod ranges;
+pub mod split;
 
 pub use error::{PdfError, Result};
 pub use inspect::{OutlineEntry, PageInfo, PdfInfo, inspect, load_document};
 pub use progress::{CancelToken, FnSink, NoProgress, Progress, ProgressSink};
 pub use ranges::{RangeError, RangeErrorKind, RangeItem, RangeList, parse_ranges};
+pub use split::{per_page_groups, split_groups};

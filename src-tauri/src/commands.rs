@@ -1,0 +1,269 @@
+//! Tauri commands. They only move data between the UI, the file system and `pdf-core`.
+
+use pdf_core::extract::ExtractOptions;
+use pdf_core::{FnSink, PdfInfo, Progress};
+use serde::{Deserialize, Serialize};
+use tauri::ipc::{Channel, Response};
+use tauri::{AppHandle, Manager, Runtime, State};
+
+use crate::error::AppError;
+use crate::files::{self, ConflictPolicy, DirRef, FileRef, PickedFile, WrittenFile};
+use crate::jobs::Jobs;
+
+type CmdResult<T> = Result<T, AppError>;
+
+/// Run blocking work off the main thread.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| AppError::Io {
+            message: format!("Background task failed: {e}"),
+        })?
+}
+
+#[tauri::command]
+pub async fn pick_pdfs<R: Runtime>(
+    app: AppHandle<R>,
+    multiple: bool,
+) -> CmdResult<Vec<PickedFile>> {
+    blocking(move || {
+        if cfg!(target_os = "android") {
+            return files::android_pick_pdfs(&app, multiple);
+        }
+        pick_pdfs_desktop(&app, multiple)
+    })
+    .await
+}
+
+#[cfg(desktop)]
+fn pick_pdfs_desktop<R: Runtime>(app: &AppHandle<R>, multiple: bool) -> CmdResult<Vec<PickedFile>> {
+    use tauri_plugin_dialog::DialogExt;
+    let dialog = app.dialog().file().add_filter("PDF", &["pdf"]);
+    let picked = if multiple {
+        dialog.blocking_pick_files().unwrap_or_default()
+    } else {
+        dialog.blocking_pick_file().into_iter().collect()
+    };
+    Ok(picked
+        .into_iter()
+        .filter_map(|fp| fp.into_path().ok())
+        .map(|p| PickedFile {
+            name: p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            size: std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0),
+            file: FileRef::Path {
+                path: p.to_string_lossy().into_owned(),
+            },
+        })
+        .collect())
+}
+
+#[cfg(mobile)]
+fn pick_pdfs_desktop<R: Runtime>(_: &AppHandle<R>, _: bool) -> CmdResult<Vec<PickedFile>> {
+    Ok(Vec::new())
+}
+
+/// Describe files dropped onto the window (desktop gives paths).
+#[tauri::command]
+pub async fn describe_paths(paths: Vec<String>) -> CmdResult<Vec<PickedFile>> {
+    Ok(paths
+        .into_iter()
+        .filter(|p| p.to_lowercase().ends_with(".pdf"))
+        .filter_map(|p| {
+            let meta = std::fs::metadata(&p).ok()?;
+            meta.is_file().then(|| PickedFile {
+                name: std::path::Path::new(&p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                size: meta.len(),
+                file: FileRef::Path { path: p },
+            })
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn pick_output_dir<R: Runtime>(app: AppHandle<R>) -> CmdResult<Option<DirRef>> {
+    blocking(move || {
+        if cfg!(target_os = "android") {
+            return files::android_pick_dir(&app);
+        }
+        pick_dir_desktop(&app)
+    })
+    .await
+}
+
+#[cfg(desktop)]
+fn pick_dir_desktop<R: Runtime>(app: &AppHandle<R>) -> CmdResult<Option<DirRef>> {
+    use tauri_plugin_dialog::DialogExt;
+    Ok(app
+        .dialog()
+        .file()
+        .blocking_pick_folder()
+        .and_then(|fp| fp.into_path().ok())
+        .map(|p| FileRef::Path {
+            path: p.to_string_lossy().into_owned(),
+        }))
+}
+
+#[cfg(mobile)]
+fn pick_dir_desktop<R: Runtime>(_: &AppHandle<R>) -> CmdResult<Option<DirRef>> {
+    Ok(None)
+}
+
+/// Default output folder for a file: its own folder on desktop, none on Android.
+#[tauri::command]
+pub fn default_output_dir(file: FileRef) -> Option<DirRef> {
+    files::parent_dir(&file)
+}
+
+/// Raw bytes of a file, for PDF.js rendering. Sent as a binary IPC response (no JSON).
+#[tauri::command]
+pub async fn read_file<R: Runtime>(app: AppHandle<R>, file: FileRef) -> CmdResult<Response> {
+    blocking(move || files::read_bytes(&app, &file).map(Response::new)).await
+}
+
+#[tauri::command]
+pub async fn inspect_file<R: Runtime>(
+    app: AppHandle<R>,
+    file: FileRef,
+    password: Option<String>,
+) -> CmdResult<PdfInfo> {
+    blocking(move || {
+        let bytes = files::read_bytes(&app, &file)?;
+        Ok(pdf_core::inspect(&bytes, password.as_deref())?)
+    })
+    .await
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "event", rename_all = "camelCase")]
+pub enum JobEvent {
+    Started { job_id: u32 },
+    Progress(Progress),
+    Written(WrittenFile),
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitGroupsArgs {
+    pub input: FileRef,
+    pub password: Option<String>,
+    /// 1-based pages per output.
+    pub groups: Vec<Vec<u32>>,
+    /// Final file names, one per group (already sanitized by the naming preview).
+    pub names: Vec<String>,
+    pub output_dir: DirRef,
+    pub sub_dir: Option<String>,
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+    #[serde(default)]
+    pub keep_metadata: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobResult {
+    pub written: Vec<WrittenFile>,
+}
+
+/// Execute a split: one output per group. Progress and each written file are streamed
+/// on `channel`; the job can be cancelled with `cancel_job`.
+#[tauri::command]
+pub async fn split_groups<R: Runtime>(
+    app: AppHandle<R>,
+    args: SplitGroupsArgs,
+    channel: Channel<JobEvent>,
+) -> CmdResult<JobResult> {
+    if args.names.len() != args.groups.len() {
+        return Err(pdf_core::PdfError::InvalidPlan {
+            message: "Each output needs exactly one file name.".into(),
+        }
+        .into());
+    }
+    blocking(move || {
+        let jobs = app.state::<Jobs>();
+        let job = jobs.start();
+        let _ = channel.send(JobEvent::Started { job_id: job.id });
+        let bytes = files::read_bytes(&app, &args.input)?;
+        let ch = channel.clone();
+        let sink = FnSink::new(
+            move |p: Progress| {
+                let _ = ch.send(JobEvent::Progress(p));
+            },
+            Some(job.token.clone()),
+        );
+        let mut written = Vec::new();
+        let protected = [args.input.clone()];
+        pdf_core::split_groups(
+            &bytes,
+            args.password.as_deref(),
+            &args.groups,
+            ExtractOptions {
+                keep_metadata: args.keep_metadata,
+            },
+            &sink,
+            &mut |i, out| {
+                let w = files::write_output(
+                    &app,
+                    &args.output_dir,
+                    args.sub_dir.as_deref(),
+                    &args.names[i],
+                    &out,
+                    args.conflict,
+                    &protected,
+                )
+                .map_err(|e| pdf_core::PdfError::Write {
+                    detail: e.to_string(),
+                })?;
+                let _ = channel.send(JobEvent::Written(w.clone()));
+                written.push(w);
+                Ok(())
+            },
+        )?;
+        Ok(JobResult { written })
+    })
+    .await
+}
+
+/// Resolve output file names from the naming textarea (SPEC 1.3). Pure, no I/O.
+#[tauri::command]
+pub fn preview_names(
+    text: String,
+    outputs: Vec<pdf_core::naming::OutputInfo>,
+    ctx: pdf_core::naming::NamingContext,
+) -> pdf_core::naming::NamingResult {
+    pdf_core::naming::resolve_names(&text, &outputs, &ctx)
+}
+
+#[tauri::command]
+pub fn cancel_job(jobs: State<'_, Jobs>, job_id: u32) -> bool {
+    jobs.cancel(job_id)
+}
+
+/// Show a written file in the system file manager (desktop).
+#[tauri::command]
+pub fn reveal_file<R: Runtime>(app: AppHandle<R>, file: FileRef) -> CmdResult<()> {
+    match file {
+        #[cfg(desktop)]
+        FileRef::Path { path } => {
+            use tauri_plugin_opener::OpenerExt;
+            app.opener()
+                .reveal_item_in_dir(&path)
+                .map_err(|e| AppError::Io {
+                    message: format!("Could not open the folder: {e}"),
+                })
+        }
+        _ => {
+            let _ = app;
+            Err(AppError::Io {
+                message: "Opening the folder is not supported on this device.".into(),
+            })
+        }
+    }
+}

@@ -1,12 +1,37 @@
 //! Thin Tauri layer: commands forward arguments to `pdf-core`, report progress
 //! and handle platform file I/O. No PDF logic lives here.
 
+mod commands;
+mod error;
+mod files;
+mod jobs;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![])
+        .plugin(tauri_plugin_opener::init());
+
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_fs::init());
+
+    builder
+        .manage(jobs::Jobs::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::pick_pdfs,
+            commands::describe_paths,
+            commands::pick_output_dir,
+            commands::default_output_dir,
+            commands::read_file,
+            commands::inspect_file,
+            commands::split_groups,
+            commands::preview_names,
+            commands::cancel_job,
+            commands::reveal_file,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running PDF Manager");
 }

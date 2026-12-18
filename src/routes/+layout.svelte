@@ -190,6 +190,8 @@
 	.content {
 		overflow: auto;
 		padding: var(--space-6) var(--space-7);
+		/* Edge-to-edge on Android: keep content clear of the status bar. */
+		padding-top: max(var(--space-6), env(safe-area-inset-top));
 	}
 
 	.bottom {
@@ -200,19 +202,22 @@
 	@media (max-width: 720px) {
 		.shell {
 			grid-template-columns: 1fr;
-			grid-template-rows: 1fr var(--bottomnav-h);
+			grid-template-rows: 1fr calc(var(--bottomnav-h) + env(safe-area-inset-bottom));
 		}
 		.sidebar {
 			display: none;
 		}
 		.content {
 			padding: var(--space-5) var(--space-4);
+			padding-top: max(var(--space-5), env(safe-area-inset-top));
 		}
 		.bottom {
 			display: grid;
 			grid-template-columns: repeat(5, 1fr);
 			border-top: var(--border-w) solid var(--border);
 			background: var(--bg);
+			/* Keep tabs above the gesture bar. */
+			padding-bottom: env(safe-area-inset-bottom);
 		}
 		.bottom a {
 			display: grid;

@@ -1,0 +1,168 @@
+mod common;
+
+use common::*;
+use pdf_core::extract::ExtractOptions;
+use pdf_core::{CancelToken, FnSink, NoProgress, PdfError, inspect, per_page_groups, split_groups};
+
+fn run(bytes: &[u8], password: Option<&str>, groups: &[Vec<u32>]) -> Vec<Vec<u8>> {
+    let mut outs = Vec::new();
+    split_groups(
+        bytes,
+        password,
+        groups,
+        ExtractOptions::default(),
+        &NoProgress,
+        &mut |i, b| {
+            assert_eq!(i, outs.len());
+            outs.push(b);
+            Ok(())
+        },
+    )
+    .unwrap();
+    outs
+}
+
+#[test]
+fn per_page_split_of_mixed_document_keeps_sizes_and_rotation() {
+    let src = mixed();
+    let info = inspect(&src, None).unwrap();
+    let outs = run(&src, None, &per_page_groups(info.page_count));
+    assert_eq!(outs.len(), info.pages.len());
+    for (out, page) in outs.iter().zip(&info.pages) {
+        let o = inspect(out, None).unwrap();
+        assert_eq!(o.page_count, 1);
+        let p = &o.pages[0];
+        assert_eq!(
+            (p.width, p.height, p.rotate),
+            (page.width, page.height, page.rotate)
+        );
+        assert_eq!(p.crop_box, page.crop_box);
+    }
+}
+
+#[test]
+fn inherited_attributes_are_made_explicit() {
+    let outs = run(&inherited_attributes(), None, &[vec![2]]);
+    let p = &inspect(&outs[0], None).unwrap().pages[0];
+    assert_eq!(p.media_box, [0.0, 0.0, 612.0, 792.0]);
+    assert_eq!(p.rotate, 90);
+}
+
+#[test]
+fn groups_keep_order_and_allow_repeats() {
+    let src = mixed();
+    let outs = run(&src, None, &[vec![2, 1], vec![3, 3, 3]]);
+    let a = inspect(&outs[0], None).unwrap();
+    assert_eq!(a.page_count, 2);
+    assert!(a.pages[0].is_landscape() && !a.pages[1].is_landscape());
+    assert_eq!(inspect(&outs[1], None).unwrap().page_count, 3);
+}
+
+#[test]
+fn outputs_only_contain_their_own_pages() {
+    // A 300-page split into 3 parts: each part must be roughly a third of the size.
+    let src = many_pages(300);
+    let groups: Vec<Vec<u32>> = vec![
+        (1..=100).collect(),
+        (101..=200).collect(),
+        (201..=300).collect(),
+    ];
+    let outs = run(&src, None, &groups);
+    for out in &outs {
+        assert_eq!(inspect(out, None).unwrap().page_count, 100);
+        assert!(out.len() < src.len() / 2, "{} vs {}", out.len(), src.len());
+    }
+}
+
+#[test]
+fn encrypted_source_with_password() {
+    let src = encrypted("secret");
+    let outs = run(&src, Some("secret"), &[vec![1], vec![2]]);
+    for out in &outs {
+        // Output is written unencrypted (see PROGRESS.md decisions).
+        let info = inspect(out, None).unwrap();
+        assert_eq!(info.page_count, 1);
+        assert!(!info.encrypted);
+    }
+    let mut sink = |_: usize, _: Vec<u8>| Ok(());
+    let err = split_groups(
+        &src,
+        None,
+        &[vec![1]],
+        ExtractOptions::default(),
+        &NoProgress,
+        &mut sink,
+    );
+    assert_eq!(err.unwrap_err(), PdfError::PasswordRequired);
+}
+
+#[test]
+fn forms_and_annotations_survive_on_their_pages() {
+    let outs = run(
+        &with_form_and_annotations(),
+        None,
+        &[vec![1], vec![2], vec![3]],
+    );
+    let i1 = inspect(&outs[0], None).unwrap();
+    assert!(i1.has_forms && i1.has_annotations);
+    let i2 = inspect(&outs[1], None).unwrap();
+    assert!(i2.has_annotations);
+    let i3 = inspect(&outs[2], None).unwrap();
+    assert!(!i3.has_annotations);
+}
+
+#[test]
+fn out_of_range_page_is_a_plan_error() {
+    let mut sink = |_: usize, _: Vec<u8>| Ok(());
+    let err = split_groups(
+        &one_page(),
+        None,
+        &[vec![2]],
+        ExtractOptions::default(),
+        &NoProgress,
+        &mut sink,
+    );
+    assert!(matches!(err.unwrap_err(), PdfError::InvalidPlan { .. }));
+}
+
+#[test]
+fn cancel_stops_before_next_output() {
+    let token = CancelToken::new();
+    let t2 = token.clone();
+    let sink = FnSink::new(
+        move |p: pdf_core::Progress| {
+            if p.output == Some(1) {
+                t2.cancel();
+            }
+        },
+        Some(token),
+    );
+    let mut written = 0;
+    let err = split_groups(
+        &many_pages(10),
+        None,
+        &per_page_groups(10),
+        ExtractOptions::default(),
+        &sink,
+        &mut |_, _| {
+            written += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(err.unwrap_err(), PdfError::Cancelled);
+    assert_eq!(written, 2);
+}
+
+#[test]
+fn damaged_input_gives_error_not_panic() {
+    let mut sink = |_: usize, _: Vec<u8>| Ok(());
+    let err = split_groups(
+        &truncated(),
+        None,
+        &[vec![1]],
+        ExtractOptions::default(),
+        &NoProgress,
+        &mut sink,
+    );
+    assert!(err.is_err());
+}

@@ -1,0 +1,409 @@
+//! Platform file access. Desktop uses paths; Android uses Storage Access Framework URIs.
+//!
+//! The rest of the app only sees [`FileRef`] / [`DirRef`] and bytes, so `pdf-core`
+//! never touches the file system.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::AppError;
+
+/// A file chosen by the user.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum FileRef {
+    Path {
+        path: String,
+    },
+    /// Android content URI (shape of `tauri_plugin_android_fs::FsUri`).
+    #[serde(rename_all = "camelCase")]
+    Uri {
+        uri: String,
+        document_top_tree_uri: Option<String>,
+    },
+}
+
+/// An output folder chosen by the user (or derived from the input file on desktop).
+pub type DirRef = FileRef;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedFile {
+    pub file: FileRef,
+    pub name: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictPolicy {
+    /// Add ` (2)`, ` (3)`, ... (default, SPEC G5).
+    #[default]
+    Rename,
+    Overwrite,
+    Skip,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WrittenFile {
+    pub file: Option<FileRef>,
+    pub name: String,
+    pub bytes: u64,
+    /// `true` when the file was not written because of [`ConflictPolicy::Skip`].
+    pub skipped: bool,
+}
+
+pub fn read_bytes<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    file: &FileRef,
+) -> Result<Vec<u8>, AppError> {
+    match file {
+        FileRef::Path { path } => std::fs::read(path).map_err(|e| AppError::io("read", path, e)),
+        FileRef::Uri { .. } => android::read(app, file),
+    }
+}
+
+/// Default output folder: the folder of the source file (desktop only).
+pub fn parent_dir(file: &FileRef) -> Option<DirRef> {
+    match file {
+        FileRef::Path { path } => Path::new(path).parent().map(|p| FileRef::Path {
+            path: p.to_string_lossy().into_owned(),
+        }),
+        FileRef::Uri { .. } => None,
+    }
+}
+
+/// Write `bytes` as `name` inside `dir`, following `policy`.
+/// Inputs listed in `protected` are never overwritten, whatever the policy (rule 3).
+pub fn write_output<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    dir: &DirRef,
+    sub_dir: Option<&str>,
+    name: &str,
+    bytes: &[u8],
+    policy: ConflictPolicy,
+    protected: &[FileRef],
+) -> Result<WrittenFile, AppError> {
+    match dir {
+        FileRef::Path { path } => {
+            let mut dir = PathBuf::from(path);
+            if let Some(sub) = sub_dir {
+                dir.push(sub);
+                std::fs::create_dir_all(&dir)
+                    .map_err(|e| AppError::io("create folder", &dir, e))?;
+            }
+            desktop::write(&dir, name, bytes, policy, protected)
+        }
+        FileRef::Uri { .. } => android::write(app, dir, sub_dir, name, bytes),
+    }
+}
+
+mod desktop {
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::{ConflictPolicy, FileRef, WrittenFile};
+    use crate::error::AppError;
+
+    pub fn write(
+        dir: &Path,
+        name: &str,
+        bytes: &[u8],
+        policy: ConflictPolicy,
+        protected: &[FileRef],
+    ) -> Result<WrittenFile, AppError> {
+        let is_protected = |p: &Path| {
+            protected.iter().any(|f| match f {
+                FileRef::Path { path } => same_file(Path::new(path), p),
+                _ => false,
+            })
+        };
+        let mut target = dir.join(name);
+        if target.exists() {
+            match policy {
+                ConflictPolicy::Skip if !is_protected(&target) => {
+                    return Ok(WrittenFile {
+                        file: Some(path_ref(&target)),
+                        name: name.to_string(),
+                        bytes: 0,
+                        skipped: true,
+                    });
+                }
+                ConflictPolicy::Overwrite if !is_protected(&target) => {}
+                _ => target = free_name(dir, name),
+            }
+        }
+        atomic_write(&target, bytes).map_err(|e| AppError::io("write", &target, e))?;
+        Ok(WrittenFile {
+            name: target
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            file: Some(path_ref(&target)),
+            bytes: bytes.len() as u64,
+            skipped: false,
+        })
+    }
+
+    fn path_ref(p: &Path) -> FileRef {
+        FileRef::Path {
+            path: p.to_string_lossy().into_owned(),
+        }
+    }
+
+    fn same_file(a: &Path, b: &Path) -> bool {
+        match (a.canonicalize(), b.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => a == b,
+        }
+    }
+
+    /// `name (2).pdf`, `name (3).pdf`, ... — the first that does not exist.
+    pub fn free_name(dir: &Path, name: &str) -> PathBuf {
+        let (stem, ext) = match name.rfind('.') {
+            Some(i) if i > 0 => (&name[..i], &name[i..]),
+            _ => (name, ""),
+        };
+        (2..)
+            .map(|k| dir.join(format!("{stem} ({k}){ext}")))
+            .find(|p| !p.exists())
+            .expect("unbounded search")
+    }
+
+    /// Write to a temporary file in the same folder, flush, then rename over the target,
+    /// so a crash or full disk never leaves a half-written PDF under the final name.
+    pub fn atomic_write(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let dir = target.parent().unwrap_or(Path::new("."));
+        let tmp = dir.join(format!(
+            ".pdfm-{}-{}.tmp",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let result = (|| {
+            let mut f = std::fs::File::create_new(&tmp)?;
+            f.write_all(bytes)?;
+            f.sync_all()?;
+            drop(f);
+            std::fs::rename(&tmp, target)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        result
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn tmpdir(tag: &str) -> PathBuf {
+            let d = std::env::temp_dir().join(format!("pdfm-test-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            d
+        }
+
+        #[test]
+        fn rename_policy_adds_suffix() {
+            let d = tmpdir("rename");
+            std::fs::write(d.join("a.pdf"), b"old").unwrap();
+            let w = write(&d, "a.pdf", b"new", ConflictPolicy::Rename, &[]).unwrap();
+            assert_eq!(w.name, "a (2).pdf");
+            assert_eq!(std::fs::read(d.join("a.pdf")).unwrap(), b"old");
+            assert_eq!(std::fs::read(d.join("a (2).pdf")).unwrap(), b"new");
+            let w = write(&d, "a.pdf", b"x", ConflictPolicy::Rename, &[]).unwrap();
+            assert_eq!(w.name, "a (3).pdf");
+        }
+
+        #[test]
+        fn overwrite_and_skip() {
+            let d = tmpdir("overwrite");
+            std::fs::write(d.join("a.pdf"), b"old").unwrap();
+            let w = write(&d, "a.pdf", b"new", ConflictPolicy::Overwrite, &[]).unwrap();
+            assert_eq!(w.name, "a.pdf");
+            assert_eq!(std::fs::read(d.join("a.pdf")).unwrap(), b"new");
+            let w = write(&d, "a.pdf", b"newer", ConflictPolicy::Skip, &[]).unwrap();
+            assert!(w.skipped);
+            assert_eq!(std::fs::read(d.join("a.pdf")).unwrap(), b"new");
+        }
+
+        #[test]
+        fn source_file_is_never_overwritten() {
+            let d = tmpdir("protect");
+            let src = d.join("in.pdf");
+            std::fs::write(&src, b"original").unwrap();
+            let protected = [path_ref(&src)];
+            for policy in [ConflictPolicy::Overwrite, ConflictPolicy::Skip] {
+                let w = write(&d, "in.pdf", b"output", policy, &protected).unwrap();
+                assert!(!w.skipped);
+                assert_ne!(w.name, "in.pdf");
+            }
+            assert_eq!(std::fs::read(&src).unwrap(), b"original");
+        }
+
+        #[test]
+        fn atomic_write_leaves_no_temp_files() {
+            let d = tmpdir("atomic");
+            atomic_write(&d.join("x.pdf"), b"data").unwrap();
+            let names: Vec<_> = std::fs::read_dir(&d)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(names, vec!["x.pdf"]);
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use tauri_plugin_android_fs::{AndroidFsExt, FsUri};
+
+    use super::{DirRef, FileRef, PickedFile, WrittenFile};
+    use crate::error::AppError;
+
+    pub fn to_fs_uri(f: &FileRef) -> Option<FsUri> {
+        match f {
+            FileRef::Uri {
+                uri,
+                document_top_tree_uri,
+            } => Some(FsUri {
+                uri: uri.clone(),
+                document_top_tree_uri: document_top_tree_uri.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn from_fs_uri(u: FsUri) -> FileRef {
+        FileRef::Uri {
+            uri: u.uri,
+            document_top_tree_uri: u.document_top_tree_uri,
+        }
+    }
+
+    fn err(what: &str, e: impl std::fmt::Display) -> AppError {
+        AppError::Io {
+            message: format!("Could not {what}: {e}"),
+        }
+    }
+
+    pub fn read<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        f: &FileRef,
+    ) -> Result<Vec<u8>, AppError> {
+        let uri = to_fs_uri(f).ok_or_else(|| err("read the file", "not a content URI"))?;
+        app.android_fs()
+            .read(&uri)
+            .map_err(|e| err("read the file", e))
+    }
+
+    pub fn write<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        dir: &DirRef,
+        sub_dir: Option<&str>,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<WrittenFile, AppError> {
+        let dir = to_fs_uri(dir).ok_or_else(|| err("open the folder", "not a content URI"))?;
+        let fs = app.android_fs();
+        let rel = match sub_dir {
+            Some(s) => format!("{s}/{name}"),
+            None => name.to_string(),
+        };
+        // SAF providers pick a free name themselves (usually "name (1).pdf").
+        let uri = fs
+            .create_new_file(&dir, &rel, Some("application/pdf"))
+            .map_err(|e| err("create the file", e))?;
+        if let Err(e) = fs.write(&uri, bytes) {
+            let _ = fs.remove_file(&uri);
+            return Err(err("write the file", e));
+        }
+        let final_name = fs.get_name(&uri).unwrap_or_else(|_| name.to_string());
+        Ok(WrittenFile {
+            file: Some(from_fs_uri(uri)),
+            name: final_name,
+            bytes: bytes.len() as u64,
+            skipped: false,
+        })
+    }
+
+    pub fn pick_pdfs<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        multiple: bool,
+    ) -> Result<Vec<PickedFile>, AppError> {
+        let picker = app.android_fs().picker();
+        let uris = if multiple {
+            picker.pick_files(None, &["application/pdf"], false)
+        } else {
+            picker
+                .pick_file(None, &["application/pdf"], false)
+                .map(|o| o.into_iter().collect())
+        }
+        .map_err(|e| err("open the file picker", e))?;
+        let fs = app.android_fs();
+        Ok(uris
+            .into_iter()
+            .map(|u| PickedFile {
+                name: fs.get_name_or_last_path_segment(&u),
+                size: fs.get_len(&u).unwrap_or(0),
+                file: from_fs_uri(u),
+            })
+            .collect())
+    }
+
+    pub fn pick_dir<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+    ) -> Result<Option<DirRef>, AppError> {
+        app.android_fs()
+            .picker()
+            .pick_dir(None, false)
+            .map(|o| o.map(from_fs_uri))
+            .map_err(|e| err("open the folder picker", e))
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+mod android {
+    use super::{DirRef, FileRef, PickedFile, WrittenFile};
+    use crate::error::AppError;
+
+    fn unsupported() -> AppError {
+        AppError::Io {
+            message: "Content URIs are only supported on Android.".into(),
+        }
+    }
+    pub fn read<R: tauri::Runtime>(
+        _: &tauri::AppHandle<R>,
+        _: &FileRef,
+    ) -> Result<Vec<u8>, AppError> {
+        Err(unsupported())
+    }
+    pub fn write<R: tauri::Runtime>(
+        _: &tauri::AppHandle<R>,
+        _: &DirRef,
+        _: Option<&str>,
+        _: &str,
+        _: &[u8],
+    ) -> Result<WrittenFile, AppError> {
+        Err(unsupported())
+    }
+    #[allow(dead_code)]
+    pub fn pick_pdfs<R: tauri::Runtime>(
+        _: &tauri::AppHandle<R>,
+        _: bool,
+    ) -> Result<Vec<PickedFile>, AppError> {
+        Err(unsupported())
+    }
+    #[allow(dead_code)]
+    pub fn pick_dir<R: tauri::Runtime>(
+        _: &tauri::AppHandle<R>,
+    ) -> Result<Option<DirRef>, AppError> {
+        Err(unsupported())
+    }
+}
+
+pub use android::{pick_dir as android_pick_dir, pick_pdfs as android_pick_pdfs};

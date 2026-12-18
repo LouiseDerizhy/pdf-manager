@@ -1,0 +1,124 @@
+// Types mirrored from src-tauri (serde camelCase). Keep in sync with the Rust structs.
+
+export type FileRef =
+	| { kind: 'path'; path: string }
+	| { kind: 'uri'; uri: string; documentTopTreeUri: string | null }
+	/** Browser/dev only: a File held in memory by the browser gateway. */
+	| { kind: 'memory'; id: string };
+
+export type DirRef = FileRef;
+
+export interface PickedFile {
+	file: FileRef;
+	name: string;
+	size: number;
+}
+
+export type Rect = [number, number, number, number];
+
+export interface PageInfo {
+	number: number;
+	mediaBox: Rect;
+	cropBox: Rect;
+	rotate: 0 | 90 | 180 | 270;
+	width: number;
+	height: number;
+}
+
+export interface OutlineEntry {
+	level: number;
+	title: string;
+	page: number;
+}
+
+export interface PdfInfo {
+	pageCount: number;
+	pages: PageInfo[];
+	outline: OutlineEntry[];
+	encrypted: boolean;
+	version: string;
+	title: string | null;
+	author: string | null;
+	byteLen: number;
+	hasForms: boolean;
+	hasAnnotations: boolean;
+}
+
+export interface Progress {
+	done: number;
+	total: number;
+	stage: string;
+	output: number | null;
+}
+
+export interface WrittenFile {
+	file: FileRef | null;
+	name: string;
+	bytes: number;
+	skipped: boolean;
+}
+
+export type JobEvent =
+	| { event: 'started'; jobId: number }
+	| ({ event: 'progress' } & Progress)
+	| ({ event: 'written' } & WrittenFile);
+
+export type ConflictPolicy = 'rename' | 'overwrite' | 'skip';
+
+export interface OutputInfo {
+	start: number;
+	end: number;
+	pages: number;
+	bookmark?: string | null;
+}
+
+export interface NamingContext {
+	original: string;
+	date: string;
+	defaultPattern: string;
+}
+
+export interface ResolvedName {
+	fileName: string;
+	line: number | null;
+	sanitized: boolean;
+	deduplicated: boolean;
+}
+
+export type NamingWarning =
+	| { kind: 'defaultNamesUsed'; count: number }
+	| { kind: 'unusedLines'; lines: number[] }
+	| { kind: 'duplicatesRenamed'; count: number }
+	| { kind: 'unknownPlaceholder'; placeholder: string }
+	| { kind: 'emptyName'; line: number }
+	| { kind: 'sanitized'; count: number };
+
+export interface NamingResult {
+	names: ResolvedName[];
+	warnings: NamingWarning[];
+}
+
+export type RangeErrorKind =
+	| { kind: 'empty' }
+	| { kind: 'pageZero' }
+	| { kind: 'outOfBounds'; page: number; total: number }
+	| { kind: 'endOffsetTooLarge'; offset: number; total: number }
+	| { kind: 'unknownToken' }
+	| { kind: 'missingBound' }
+	| { kind: 'noMatchingPages' };
+
+/** Error returned by any command: a structured PDF error, or an I/O message. */
+export type AppError =
+	| { kind: 'emptyFile' }
+	| { kind: 'notAPdf' }
+	| { kind: 'corrupt'; detail: string }
+	| { kind: 'noPages' }
+	| { kind: 'passwordRequired' }
+	| { kind: 'wrongPassword' }
+	| { kind: 'unsupportedEncryption'; detail: string }
+	| { kind: 'range'; error: RangeErrorKind; token: string; start: number; end: number }
+	| { kind: 'invalidPlan'; message: string }
+	| { kind: 'cancelled' }
+	| { kind: 'write'; detail: string }
+	| { kind: 'internal'; detail: string }
+	| { message: string };

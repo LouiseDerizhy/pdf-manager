@@ -2,9 +2,31 @@
 
 ## Current Phase
 
-**Fase 2 — Android spike** (sedang dikerjakan)
+**Fase 3 — Splitter** (berikutnya)
 
 ## Done
+
+### Fase 2 — Android spike (2026-12-19) — **berhasil di emulator**
+
+**Yang dibangun**
+- `pdf-core/extract.rs`: `extract_pages(doc, pages, opts)` membangun dokumen baru hanya dari objek yang terjangkau dari halaman terpilih (BFS). Referensi ke halaman yang tidak ikut (destinasi link, `/P` widget, node `/Pages`) diputus menjadi `null`, sehingga output tidak membawa seluruh dokumen. Atribut yang diwarisi (`Resources`, `MediaBox`, `CropBox`, `Rotate`) dijadikan eksplisit. Halaman yang diulang mendapat dict sendiri (tanpa `/Annots`). AcroForm ikut; Info opsional.
+- `pdf-core/split.rs`: `split_groups(bytes, password, groups, opts, sink, on_output)` dengan callback per output: hanya **satu** output yang ditahan di memori sekaligus. Cancel dicek per halaman.
+- `src-tauri`: `files.rs` (`FileRef` = path | content URI; tulis atomic di desktop: tmp di folder yang sama → `sync_all` → rename; kebijakan konflik Rename/Overwrite/Skip; file sumber **tidak pernah** ditimpa, apa pun kebijakannya; Android lewat `tauri-plugin-android-fs` `create_new_file` + `write`), `jobs.rs` (registry `CancelToken`), `commands.rs` (`pick_pdfs`, `describe_paths`, `pick_output_dir`, `default_output_dir`, `read_file` (respons biner), `inspect_file`, `preview_names`, `split_groups` (progress lewat `Channel`), `cancel_job`, `reveal_file`). Semua kerja berat di `spawn_blocking`.
+- Capability dipersempit jadi **hanya `core:default`**: picker, dialog, reveal dipanggil dari Rust, jadi webview tidak punya permission plugin apa pun.
+- Frontend: `src/lib/ipc/{types,commands,errors}.ts` (wrapper bertipe + pesan error dari `kind`), `src/lib/platform/` (`FileGateway`; implementasi Tauri desktop/android + browser in-memory untuk dev server/Playwright), `SplitSpike.svelte` di halaman Split (pilih → inspect → password jika perlu → folder → split per halaman → progress + cancel → Open folder).
+- `tauri android init` (`src-tauri/gen/android` di-commit). `MainActivity` menerapkan inset system bar + cutout sebagai padding native (WebView Android tidak melaporkan `safe-area-inset-bottom` untuk gesture bar); latar window putih/hitam (values/values-night).
+
+**Verifikasi**
+- Android (emulator API 35 x86_64, AVD `export-test`, APK debug universal): pilih `spike-mixed.pdf` lewat SAF picker → 8 halaman terbaca dari content URI → pilih folder Documents lewat tree picker (+ izin) → 8 file ditulis. File ditarik dengan `adb pull` dan divalidasi dengan `cargo run -p pdf-core --example inspect`: ukuran dan `/Rotate` setiap halaman sama dengan sumber.
+- `cargo check --target aarch64-linux-android` untuk `pdf-core` dan `pdf-manager` lolos; build APK x86_64 lolos.
+- Desktop E2E nyata (`tests/e2e/desktop-split.mjs`, Playwright via CDP WebView2): drop file (event `tauri://drag-drop`) → split → 8 file, tidak ada `.tmp` tersisa, file sumber byte-identik, tanpa error JS.
+- Test baru: 9 integrasi split (ukuran/rotasi per halaman, atribut diwarisi, urutan & pengulangan, output hanya berisi halamannya sendiri (300 hlm → 3 × <½ ukuran), sumber terenkripsi, form/annotation, halaman di luar batas, cancel, input rusak) + 4 test writer desktop (rename, overwrite/skip, sumber dilindungi, atomic tanpa sisa tmp) + 6 test vitest (dirLabel, errorMessage).
+
+**Batasan memori / ukuran (perkiraan, belum diukur di perangkat nyata)**
+- Arsitektur bytes: file sumber dibaca penuh ke memori (1×), lopdf mem-parse seluruh objek (≈1–3× ukuran file tergantung kompresi stream), lalu satu output sekaligus (≤ ukuran output). Puncak kasar ≈ 3–5× ukuran file. Untuk 200 MB itu 0,6–1 GB: terlalu besar untuk banyak ponsel. Peringatan > 200 MB (SPEC 5) wajib, dan sebaiknya ambang ~100 MB di Android → lihat Open Questions.
+- `read_file` untuk PDF.js mengirim seluruh file lewat IPC; di Fase 5 Reader harus memakai range/stream (custom protocol) agar tidak menggandakan memori di WebView.
+
+**Perubahan arsitektur yang dibutuhkan:** tidak ada yang besar. API bytes + `FileRef` berjalan sama di kedua platform. Catatan: di Android tidak ada "folder file asli" (URI dokumen tunggal tidak memberi akses ke foldernya), jadi **folder output wajib dipilih user** (`hasDefaultOutputDir = false`); SAF juga memilih nama bebas sendiri saat bentrok (biasanya `nama (1).pdf`), jadi kebijakan Overwrite/Skip tidak berlaku di Android.
 
 ### Fase 1 — pdf-core fondasi (2026-12-19)
 
@@ -30,8 +52,8 @@
 
 ## Next
 
-1. Fase 2: Android spike (FileGateway, `cargo check` target Android, command split bytes).
-2. Fase 3: Splitter.
+1. Fase 3: Splitter: `preview_split` + semua mode P0 di `pdf-core`, UI lengkap (mode, validasi live, textarea nama + tabel dua arah, opsi output, thumbnail PDF.js), ganti `SplitSpike`.
+2. Fase 4: Merger.
 
 ---
 
@@ -122,6 +144,11 @@
 | 2026-12-19 | Placeholder angka menerima `{n:03}` dan `{n:3}` (keduanya zero-pad); `{date:03}` atau format lain → placeholder tak dikenal, dibiarkan sebagai teks + peringatan | Toleran terhadap salah ketik tanpa diam-diam mengubah makna. |
 | 2026-12-19 | Pemisah nama/range = `\|` atau TAB **pertama** di baris | `\|` tidak valid di nama file, jadi tidak ada kehilangan informasi. |
 | 2026-12-19 | Fixture untuk test integrasi ada di `tests/common/mod.rs` (dipakai ulang oleh example lewat `#[path]`) | Tanpa feature flag atau self dev-dependency, sehingga `cargo test -p pdf-core` menjalankan semuanya. |
+| 2026-12-19 | Output split/merge dari PDF terenkripsi disimpan **tanpa** enkripsi | lopdf mendekripsi saat load; enkripsi ulang butuh password pemilik dan UI tambahan. User diberi tahu di form password. |
+| 2026-12-19 | Pemilih file, dialog folder dan "Open folder" dipanggil dari Rust, bukan dari JS | Capability webview cukup `core:default` (permukaan serangan minimal) dan satu jalur kode untuk desktop + Android. |
+| 2026-12-19 | Ekstraksi halaman lewat penyalinan objek terjangkau (bukan clone dokumen + `delete_pages`) | Clone 300× untuk split per halaman tidak layak secara waktu/memori; BFS sebanding dengan ukuran output. |
+| 2026-12-19 | NDK 30.0.16248370 dipasang via `sdkmanager`; target Rust `aarch64/armv7/i686/x86_64-linux-android` dipasang | Dibutuhkan untuk spike Fase 2. `ANDROID_HOME` dan `NDK_HOME` harus di-set di shell (belum di-set permanen di sistem). |
+| 2026-12-19 | Identifier aplikasi tetap `app.pdfmanager.desktop` | Sudah dipakai untuk package Android; mengganti nanti menghapus data app terpasang. Lihat Open Questions. |
 | 2026-12-19 | JPEG encoder: pakai encoder bawaan crate `image` (pure Rust, MIT/Apache) dan **tidak** menambah `jpeg-encoder` | `jpeg-encoder` 0.7.1 berlisensi `(MIT OR Apache-2.0) AND IJG`; IJG di luar daftar lisensi yang diizinkan secara eksplisit. Lihat Open Questions. |
 
 ## Open Questions
@@ -131,6 +158,10 @@
 2. SPEC 1.2 bilang "spasi diabaikan". Diimplementasikan sebagai: spasi di sekitar token diabaikan (`1 - 3` = `1-3`), tapi `1 3` adalah **error**, bukan halaman 13. Alasan: menggabungkan angka diam-diam bisa menghasilkan split yang salah.
 3. "Range kosong" di SPEC ditafsirkan dua kali: input tanpa item sama sekali (`Empty`) dan item valid yang tidak memilih halaman apa pun, mis. `even` di PDF 1 halaman (`NoMatchingPages`). Keduanya error.
 
+4. Ambang peringatan ukuran file di Android: SPEC menyebut 200 MB; estimasi puncak memori 3–5× ukuran file. Usulan: peringatan di 100 MB, tolak dengan pesan jelas di atas ~400 MB. Perlu keputusan setelah diukur di perangkat nyata.
+5. Identifier `app.pdfmanager.desktop` mengandung kata "desktop" padahal juga dipakai Android. Ganti (mis. `app.pdfmanager`) **sebelum** rilis pertama jika diinginkan.
+
 ## Known Issues
 
-- (belum ada)
+- Android: ikon status bar mengikuti tema **sistem**, bukan pilihan tema di app (jika app dipaksa Light di sistem Dark, ikon status bar terang di latar putih). Perlu bridge kecil ke `WindowInsetsControllerCompat` (Fase 8).
+- Android: padding atas sedikit dobel (inset native + `--space-5`). Kosmetik.

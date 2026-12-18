@@ -1,0 +1,45 @@
+// Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
+import { Channel, invoke } from '@tauri-apps/api/core';
+import type {
+	ConflictPolicy,
+	DirRef,
+	FileRef,
+	JobEvent,
+	NamingContext,
+	NamingResult,
+	OutputInfo,
+	PdfInfo,
+	PickedFile,
+	WrittenFile
+} from './types.ts';
+
+export const pickPdfs = (multiple: boolean) => invoke<PickedFile[]>('pick_pdfs', { multiple });
+export const describePaths = (paths: string[]) => invoke<PickedFile[]>('describe_paths', { paths });
+export const pickOutputDir = () => invoke<DirRef | null>('pick_output_dir');
+export const defaultOutputDir = (file: FileRef) =>
+	invoke<DirRef | null>('default_output_dir', { file });
+export const readFile = (file: FileRef) => invoke<ArrayBuffer>('read_file', { file });
+export const inspectFile = (file: FileRef, password?: string | null) =>
+	invoke<PdfInfo>('inspect_file', { file, password: password ?? null });
+export const previewNames = (text: string, outputs: OutputInfo[], ctx: NamingContext) =>
+	invoke<NamingResult>('preview_names', { text, outputs, ctx });
+export const cancelJob = (jobId: number) => invoke<boolean>('cancel_job', { jobId });
+export const revealFile = (file: FileRef) => invoke<void>('reveal_file', { file });
+
+export interface SplitGroupsArgs {
+	input: FileRef;
+	password?: string | null;
+	groups: number[][];
+	names: string[];
+	outputDir: DirRef;
+	subDir?: string | null;
+	conflict?: ConflictPolicy;
+	keepMetadata?: boolean;
+}
+
+/** Run a split job. `onEvent` receives start (with job id), progress and each written file. */
+export function splitGroups(args: SplitGroupsArgs, onEvent: (e: JobEvent) => void) {
+	const channel = new Channel<JobEvent>();
+	channel.onmessage = onEvent;
+	return invoke<{ written: WrittenFile[] }>('split_groups', { args, channel });
+}

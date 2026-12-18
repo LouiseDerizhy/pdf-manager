@@ -21,3 +21,6 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-android-fs = "31.0.1"
