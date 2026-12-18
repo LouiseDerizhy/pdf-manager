@@ -231,6 +231,16 @@ pub async fn split_groups<R: Runtime>(
     .await
 }
 
+/// Build a split plan (SPEC G2: preview before running). Pure and fast: called while typing.
+#[tauri::command]
+pub fn preview_split(
+    page_count: u32,
+    outline: Vec<pdf_core::OutlineEntry>,
+    request: pdf_core::SplitRequest,
+) -> CmdResult<pdf_core::SplitPlan> {
+    Ok(pdf_core::preview_split(page_count, &outline, &request)?)
+}
+
 /// Resolve output file names from the naming textarea (SPEC 1.3). Pure, no I/O.
 #[tauri::command]
 pub fn preview_names(
@@ -239,6 +249,16 @@ pub fn preview_names(
     ctx: pdf_core::naming::NamingContext,
 ) -> pdf_core::naming::NamingResult {
     pdf_core::naming::resolve_names(&text, &outputs, &ctx)
+}
+
+/// "Fill from pattern": one line per output generated from `pattern`.
+#[tauri::command]
+pub fn fill_names(
+    pattern: String,
+    outputs: Vec<pdf_core::naming::OutputInfo>,
+    ctx: pdf_core::naming::NamingContext,
+) -> String {
+    pdf_core::naming::fill_from_pattern(&pattern, &outputs, &ctx)
 }
 
 #[tauri::command]

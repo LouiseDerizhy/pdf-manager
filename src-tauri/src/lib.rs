@@ -29,6 +29,8 @@ pub fn run() {
             commands::inspect_file,
             commands::split_groups,
             commands::preview_names,
+            commands::preview_split,
+            commands::fill_names,
             commands::cancel_job,
             commands::reveal_file,
         ])

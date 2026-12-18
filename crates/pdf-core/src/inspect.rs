@@ -1,7 +1,7 @@
 //! Loading and inspecting PDFs: page count, page boxes and rotation, outline, encryption.
 
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{PdfError, Result, guard};
 
@@ -33,7 +33,7 @@ impl PageInfo {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutlineEntry {
     /// 1 = top level.

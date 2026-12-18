@@ -358,11 +358,15 @@ mod android {
     pub fn pick_dir<R: tauri::Runtime>(
         app: &tauri::AppHandle<R>,
     ) -> Result<Option<DirRef>, AppError> {
-        app.android_fs()
-            .picker()
+        let picker = app.android_fs().picker();
+        let dir = picker
             .pick_dir(None, false)
-            .map(|o| o.map(from_fs_uri))
-            .map_err(|e| err("open the folder picker", e))
+            .map_err(|e| err("open the folder picker", e))?;
+        // Remember access across restarts: the folder is reused as the default (SPEC G4).
+        if let Some(d) = &dir {
+            let _ = picker.persist_uri_permission(d);
+        }
+        Ok(dir.map(from_fs_uri))
     }
 }
 

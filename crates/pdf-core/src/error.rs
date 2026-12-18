@@ -40,6 +40,10 @@ pub enum PdfError {
     #[error("{0}")]
     Range(#[from] RangeError),
 
+    /// A range error on one line of the names textarea ("List" split mode).
+    #[error("Line {line}: {range}")]
+    LineRange { line: usize, range: RangeError },
+
     #[error("{message}")]
     InvalidPlan { message: String },
 

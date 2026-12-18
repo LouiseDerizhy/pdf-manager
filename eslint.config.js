@@ -7,6 +7,7 @@ export default ts.config(
 	{
 		ignores: [
 			'build/',
+			'static/pdfjs/',
 			'.svelte-kit/',
 			'node_modules/',
 			'target/',

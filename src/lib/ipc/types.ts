@@ -117,8 +117,56 @@ export type AppError =
 	| { kind: 'wrongPassword' }
 	| { kind: 'unsupportedEncryption'; detail: string }
 	| { kind: 'range'; error: RangeErrorKind; token: string; start: number; end: number }
+	| {
+			kind: 'lineRange';
+			line: number;
+			range: { error: RangeErrorKind; token: string; start: number; end: number };
+	  }
 	| { kind: 'invalidPlan'; message: string }
 	| { kind: 'cancelled' }
 	| { kind: 'write'; detail: string }
 	| { kind: 'internal'; detail: string }
 	| { message: string };
+
+export type SplitMode =
+	| { mode: 'ranges'; ranges: string }
+	| { mode: 'extract'; ranges: string }
+	| { mode: 'everyN'; n: number }
+	| { mode: 'equalParts'; parts: number }
+	| { mode: 'cutAfter'; pages: string }
+	| { mode: 'perPage' }
+	| { mode: 'bookmarks'; level: number }
+	| { mode: 'list' };
+
+export type SplitModeName = SplitMode['mode'];
+
+export interface SplitRequest {
+	mode: SplitMode;
+	names: string;
+	naming: NamingContext;
+}
+
+export interface PlannedOutput {
+	pages: number[];
+	start: number;
+	end: number;
+	pageCount: number;
+	fileName: string;
+	line: number | null;
+	sanitized: boolean;
+	deduplicated: boolean;
+	bookmark: string | null;
+}
+
+export type RangeWarning = { kind: 'reversed'; text: string; start: number; end: number };
+
+export type PlanWarning =
+	| ({ source: 'range' } & RangeWarning)
+	| ({ source: 'naming' } & NamingWarning)
+	| { source: 'cutIgnored'; page: number };
+
+export interface SplitPlan {
+	outputs: PlannedOutput[];
+	warnings: PlanWarning[];
+	totalPages: number;
+}

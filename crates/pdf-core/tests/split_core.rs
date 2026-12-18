@@ -166,3 +166,45 @@ fn damaged_input_gives_error_not_panic() {
     );
     assert!(err.is_err());
 }
+
+#[test]
+fn plan_then_execute_produces_exactly_the_planned_outputs() {
+    use pdf_core::naming::{DEFAULT_PATTERN, NamingContext};
+    use pdf_core::{SplitMode, SplitRequest, preview_split};
+
+    let src = with_outline();
+    let info = inspect(&src, None).unwrap();
+    for mode in [
+        SplitMode::Ranges {
+            ranges: "1-3, 5, 8-end".into(),
+        },
+        SplitMode::Extract {
+            ranges: "even".into(),
+        },
+        SplitMode::EveryN { n: 4 },
+        SplitMode::EqualParts { parts: 3 },
+        SplitMode::CutAfter {
+            pages: "2, 9".into(),
+        },
+        SplitMode::PerPage,
+        SplitMode::Bookmarks { level: 1 },
+    ] {
+        let req = SplitRequest {
+            mode: mode.clone(),
+            names: String::new(),
+            naming: NamingContext {
+                original: "book".into(),
+                date: "2026-12-19".into(),
+                default_pattern: DEFAULT_PATTERN.into(),
+            },
+        };
+        let plan = preview_split(info.page_count, &info.outline, &req).unwrap();
+        let outs = run(&src, None, &plan.groups());
+        assert_eq!(outs.len(), plan.outputs.len(), "{mode:?}");
+        for (out, planned) in outs.iter().zip(&plan.outputs) {
+            let o = inspect(out, None).unwrap();
+            assert_eq!(o.page_count, planned.page_count, "{mode:?}");
+            assert!(o.pages.iter().all(|p| (p.width, p.height) == A4));
+        }
+    }
+}

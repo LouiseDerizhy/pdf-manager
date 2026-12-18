@@ -17,6 +17,8 @@
 	--surface-2: #e9e9e9;
 	--overlay: rgb(0 0 0 / 0.45);
 	--sheet: #ffffff;
+	/* Rendered PDF pages are paper: always white, in both themes. */
+	--paper: #ffffff;
 
 	--font-sans: 'Archivo Variable', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;

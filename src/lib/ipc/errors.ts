@@ -1,4 +1,4 @@
-import type { AppError, RangeErrorKind } from './types.ts';
+import type { AppError, NamingWarning, PlanWarning, RangeErrorKind } from './types.ts';
 
 export function rangeMessage(e: RangeErrorKind, token: string): string {
 	switch (e.kind) {
@@ -43,6 +43,8 @@ export function errorMessage(err: unknown): string {
 			return `This PDF uses an encryption method that is not supported (${e.detail}).`;
 		case 'range':
 			return rangeMessage(e.error, e.token);
+		case 'lineRange':
+			return `Line ${e.line}: ${rangeMessage(e.range.error, e.range.token)}`;
 		case 'invalidPlan':
 			return e.message;
 		case 'cancelled':
@@ -58,4 +60,34 @@ export function isKind(err: unknown, kind: string): boolean {
 	return (
 		!!err && typeof err === 'object' && 'kind' in err && (err as { kind: string }).kind === kind
 	);
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+export function namingWarningMessage(w: NamingWarning): string {
+	switch (w.kind) {
+		case 'defaultNamesUsed':
+			return `${w.count} ${plural(w.count, 'file uses', 'files use')} the default name.`;
+		case 'unusedLines':
+			return `${w.lines.length} ${plural(w.lines.length, 'line is', 'lines are')} not used: there are more names than files.`;
+		case 'duplicatesRenamed':
+			return `${w.count} duplicate ${plural(w.count, 'name', 'names')} got a number added.`;
+		case 'unknownPlaceholder':
+			return `{${w.placeholder}} is not a known placeholder and was kept as text.`;
+		case 'emptyName':
+			return `Line ${w.line} has no usable name, so the default name is used.`;
+		case 'sanitized':
+			return `${w.count} ${plural(w.count, 'name was', 'names were')} changed to be a valid file name.`;
+	}
+}
+
+export function planWarningMessage(w: PlanWarning): string {
+	switch (w.source) {
+		case 'range':
+			return `"${w.text}" goes backwards, so its pages come out in reverse order.`;
+		case 'cutIgnored':
+			return `Cutting after page ${w.page} does nothing: it is the last page.`;
+		case 'naming':
+			return namingWarningMessage(w);
+	}
 }

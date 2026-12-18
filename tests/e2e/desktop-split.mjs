@@ -4,7 +4,7 @@
 //      $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"; pnpm tauri dev
 // 2. node tests/e2e/desktop-split.mjs <path-to-a-copy-of-a-pdf>
 //
-// Simulates dropping the PDF onto the window, splits it into single pages through the UI
+// Simulates dropping the PDF onto the window, splits it through the UI (bad range, named ranges, one file per page)
 // and checks the files on disk. The source file must be a throwaway copy.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -36,12 +36,40 @@ await page.evaluate(
 		}),
 	abs
 );
-const button = page.getByRole('button', { name: /Split into \d+ single pages/ });
-await button.waitFor({ timeout: 10000 });
-const pages = Number((await button.innerText()).match(/\d+/)[0]);
+// 1. A bad range is reported in words and blocks the split.
+const rangeInput = page.locator('#split-ranges');
+await rangeInput.waitFor({ timeout: 10000 });
+await rangeInput.fill('1-3, 99');
+await page
+	.getByText(/is past the end/)
+	.first()
+	.waitFor({ timeout: 5000 });
+const runButton = page.getByRole('button', { name: /^Split/ });
+const blocked = await runButton.isDisabled();
+
+// 2. Two ranges with names typed in the textarea.
+await rangeInput.fill('1-3, 4-end');
+await page.locator('#split-names').fill('intro\nrest');
+await page.getByRole('button', { name: 'Split into 2 files' }).waitFor({ timeout: 5000 });
+await page.getByRole('button', { name: 'Split into 2 files' }).click();
+await page.getByRole('heading', { name: 'Created' }).waitFor({ timeout: 30000 });
+const named = fs
+	.readdirSync(outDir)
+	.filter((f) => f.endsWith('.pdf'))
+	.sort();
+
+// 3. One file per page, names from the default pattern.
+fs.rmSync(outDir, { recursive: true, force: true });
+await page.locator('#split-names').fill('');
+await page.getByRole('radio', { name: 'Each page' }).click();
+const pages = Number((await page.locator('.file .meta').innerText()).match(/\d+/)[0]);
+const button = page.getByRole('button', { name: `Split into ${pages} files` });
+await button.waitFor({ timeout: 5000 });
 await button.click();
-await page.getByText('Done').waitFor({ timeout: 30000 });
-await page.screenshot({ path: path.join(path.dirname(abs), 'e2e-split-done.png') });
+await page.waitForFunction((n) => document.querySelectorAll('.results li').length === n, pages, {
+	timeout: 30000
+});
+await page.screenshot({ path: path.join(path.dirname(abs), 'e2e-split-done.png'), fullPage: true });
 
 const outputs = fs
 	.readdirSync(outDir)
@@ -49,6 +77,13 @@ const outputs = fs
 	.sort();
 const stray = fs.readdirSync(outDir).filter((f) => f.endsWith('.tmp'));
 const unchanged = Buffer.compare(before, fs.readFileSync(abs)) === 0;
-console.log(JSON.stringify({ pages, outputs, stray, unchanged, errors }, null, 1));
-if (outputs.length !== pages || stray.length || !unchanged || errors.length) process.exit(1);
+const ok =
+	blocked &&
+	named.join() === 'intro.pdf,rest.pdf' &&
+	outputs.length === pages &&
+	!stray.length &&
+	unchanged &&
+	!errors.length;
+console.log(JSON.stringify({ blocked, named, pages, outputs, stray, unchanged, errors }, null, 1));
+if (!ok) process.exit(1);
 await browser.close();

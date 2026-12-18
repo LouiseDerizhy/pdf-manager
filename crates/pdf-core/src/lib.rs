@@ -16,4 +16,7 @@ pub use error::{PdfError, Result};
 pub use inspect::{OutlineEntry, PageInfo, PdfInfo, inspect, load_document};
 pub use progress::{CancelToken, FnSink, NoProgress, Progress, ProgressSink};
 pub use ranges::{RangeError, RangeErrorKind, RangeItem, RangeList, parse_ranges};
-pub use split::{per_page_groups, split_groups};
+pub use split::{
+    PlanWarning, PlannedOutput, SplitMode, SplitPlan, SplitRequest, per_page_groups, preview_split,
+    split_groups,
+};

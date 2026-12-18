@@ -189,7 +189,12 @@ pub fn resolve_names(text: &str, outputs: &[OutputInfo], ctx: &NamingContext) ->
             let fallback = render(&ctx.default_pattern, n, out, ctx, &mut unknown);
             (stem, changed) = sanitize_stem(&fallback);
             if stem.is_empty() {
-                stem = format!("part{n:02}");
+                let (orig, _) = sanitize_stem(&ctx.original);
+                stem = if orig.is_empty() {
+                    format!("part{n:02}")
+                } else {
+                    format!("{orig}_part{n:02}")
+                };
             }
             line_used = None;
         }

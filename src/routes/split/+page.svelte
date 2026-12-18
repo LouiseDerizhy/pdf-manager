@@ -1,5 +1,5 @@
 <script lang="ts">
-	import SplitSpike from '#lib/features/splitter/SplitSpike.svelte';
+	import Splitter from '#lib/features/splitter/Splitter.svelte';
 </script>
 
-<SplitSpike />
+<Splitter />

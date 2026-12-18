@@ -2,9 +2,18 @@
 
 ## Current Phase
 
-**Fase 3 — Splitter** (berikutnya)
+**Fase 3 — Splitter**: P0 selesai; P1 tambahan (split per ukuran, pertahankan bookmark) sedang dikerjakan.
 
 ## Done
+
+### Fase 3 — Splitter (2026-12-19)
+
+- `pdf-core::split`: `SplitMode` (ranges, extract, everyN, equalParts, cutAfter, perPage, bookmarks, list) → `preview_split(total, outline, request)` mengembalikan `SplitPlan` (output, halaman, nama final, peringatan) tanpa menulis file; `split_groups` mengeksekusi rencana. Test plan→eksekusi untuk semua mode di `tests/split_core.rs` + `plan_tests`.
+- Error baru `LineRange { line, range }` untuk mode daftar (`nama | halaman` per baris); peringatan `CutIgnored` untuk potong setelah halaman terakhir.
+- Command Tauri `preview_split`, `fill_names`; `pick_dir` Android memanggil `persist_uri_permission`.
+- UI `Splitter.svelte`: SegmentedControl mode, input per mode dengan validasi live (debounce 150 ms) dan token salah ditandai inversi, strip thumbnail PDF.js (badge nomor output, pembatas grup, gunting di celah untuk mode Cut after), editor nama (textarea ↔ tabel dua arah, pola untuk baris kosong, Fill/Clear/Copy), opsi simpan (folder diingat per fitur, subfolder `{nama}_split`, konflik rename/overwrite/skip, metadata), Ctrl+Enter, progress + Cancel, daftar hasil + Open folder + Open in Reader, peringatan file >200 MB di Android.
+- P1 yang sudah masuk: bookmark (level 1–3), ganjil/genap (via Extract), range terbalik + peringatan, gunting visual, pertahankan/kosongkan metadata.
+- E2E desktop (`tests/e2e/desktop-split.mjs`, WebView2 via CDP): range salah → pesan + tombol nonaktif; `1-3, 4-end` + nama `intro`/`rest` → `intro.pdf`, `rest.pdf`; Each page → 8 file; tidak ada `.tmp`, file asli tidak berubah, tanpa error JS. Output divalidasi ulang dengan lopdf (ukuran + `/Rotate` sesuai sumber). Tampilan dicek di Light dan Dark.
 
 ### Fase 2 — Android spike (2026-12-19) — **berhasil di emulator**
 
@@ -52,7 +61,7 @@
 
 ## Next
 
-1. Fase 3: Splitter: `preview_split` + semua mode P0 di `pdf-core`, UI lengkap (mode, validasi live, textarea nama + tabel dua arah, opsi output, thumbnail PDF.js), ganti `SplitSpike`.
+1. Fase 3 P1: split berdasarkan ukuran maksimum; pertahankan bookmark yang relevan di output.
 2. Fase 4: Merger.
 
 ---
@@ -150,6 +159,11 @@
 | 2026-12-19 | NDK 30.0.16248370 dipasang via `sdkmanager`; target Rust `aarch64/armv7/i686/x86_64-linux-android` dipasang | Dibutuhkan untuk spike Fase 2. `ANDROID_HOME` dan `NDK_HOME` harus di-set di shell (belum di-set permanen di sistem). |
 | 2026-12-19 | Identifier aplikasi tetap `app.pdfmanager.desktop` | Sudah dipakai untuk package Android; mengganti nanti menghapus data app terpasang. Lihat Open Questions. |
 | 2026-12-19 | JPEG encoder: pakai encoder bawaan crate `image` (pure Rust, MIT/Apache) dan **tidak** menambah `jpeg-encoder` | `jpeg-encoder` 0.7.1 berlisensi `(MIT OR Apache-2.0) AND IJG`; IJG di luar daftar lisensi yang diizinkan secara eksplisit. Lihat Open Questions. |
+| 2026-12-19 | Token `--paper` (selalu putih) untuk latar thumbnail | Halaman PDF tetap putih di tema Dark; komponen tetap tanpa hex. |
+| 2026-12-19 | CSP `script-src` menambah `'wasm-unsafe-eval'`; aset PDF.js (cmaps, standard_fonts, iccs, wasm) disalin ke `static/pdfjs` oleh `scripts/copy-pdfjs-assets.mjs` (di-gitignore) | PDF.js 6 memakai WASM untuk JBIG2/JPX/ICC; tanpa CDN. `'unsafe-eval'` tetap dilarang. |
+| 2026-12-19 | Folder output terakhir per fitur sementara disimpan di `localStorage` (`pdfm.outdir.<fitur>`) | `tauri-plugin-store` baru ditambahkan di Fase 5 bersama recent files; dipindah saat itu. |
+| 2026-12-19 | Mode daftar (`nama \| halaman`) memakai error per baris `LineRange` | User perlu tahu baris mana yang salah, bukan hanya token. |
+| 2026-12-19 | ESLint mengabaikan `static/pdfjs/` | File vendor hasil salin, bukan kode kita. |
 
 ## Open Questions
 

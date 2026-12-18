@@ -12,3 +12,4 @@ crates/pdf-core/tests/fixtures/real/*
 src-tauri/gen/schemas/
 .claude/settings.local.json
 test-results/
+static/pdfjs/

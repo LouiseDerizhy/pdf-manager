@@ -7,9 +7,12 @@ import type {
 	JobEvent,
 	NamingContext,
 	NamingResult,
+	OutlineEntry,
 	OutputInfo,
 	PdfInfo,
 	PickedFile,
+	SplitPlan,
+	SplitRequest,
 	WrittenFile
 } from './types.ts';
 
@@ -43,3 +46,8 @@ export function splitGroups(args: SplitGroupsArgs, onEvent: (e: JobEvent) => voi
 	channel.onmessage = onEvent;
 	return invoke<{ written: WrittenFile[] }>('split_groups', { args, channel });
 }
+
+export const previewSplit = (pageCount: number, outline: OutlineEntry[], request: SplitRequest) =>
+	invoke<SplitPlan>('preview_split', { pageCount, outline, request });
+export const fillNames = (pattern: string, outputs: OutputInfo[], ctx: NamingContext) =>
+	invoke<string>('fill_names', { pattern, outputs, ctx });
