@@ -1,8 +1,11 @@
 // Pure helpers for the Splitter UI. No PDF logic: plans come from pdf-core (preview_split).
 import type { PlannedOutput, SplitMode, SplitModeName } from '#lib/ipc/types.ts';
 
+/** Modes offered in the UI. `maxSize` is planned in two steps (size_groups, then groups). */
+export type UiMode = Exclude<SplitModeName, 'groups'> | 'maxSize';
+
 export interface ModeDef {
-	value: SplitModeName;
+	value: UiMode;
 	label: string;
 	hint: string;
 }
@@ -15,6 +18,11 @@ export const MODES: ModeDef[] = [
 	{ value: 'cutAfter', label: 'Cut after', hint: 'Cut after the pages you list.' },
 	{ value: 'perPage', label: 'Each page', hint: 'One file per page.' },
 	{ value: 'bookmarks', label: 'Bookmarks', hint: 'One file per chapter.' },
+	{
+		value: 'maxSize',
+		label: 'Max size',
+		hint: 'Files no larger than a size you choose, for email or upload limits.'
+	},
 	{ value: 'list', label: 'Name list', hint: 'Each line: name | pages.' }
 ];
 
@@ -26,6 +34,8 @@ export interface ModeInputs {
 	equalParts: number;
 	cutAfter: string;
 	level: number;
+	/** Megabytes, for maxSize. */
+	maxMb: number;
 }
 
 export const defaultInputs = (): ModeInputs => ({
@@ -34,11 +44,27 @@ export const defaultInputs = (): ModeInputs => ({
 	everyN: 1,
 	equalParts: 2,
 	cutAfter: '',
-	level: 1
+	level: 1,
+	maxMb: 10
 });
 
-export function buildMode(name: SplitModeName, i: ModeInputs): SplitMode {
+/** Bytes for a megabyte input, or 0 when the input is not a positive number. */
+export function megabytes(mb: unknown): number {
+	const n = Number(mb);
+	return Number.isFinite(n) && n > 0 ? Math.round(n * 1024 * 1024) : 0;
+}
+
+/** "1.5 MB", "320 KB" */
+export function formatBytes(bytes: number): string {
+	if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`;
+	return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** `sized` holds the groups from size_groups, for the maxSize mode. */
+export function buildMode(name: UiMode, i: ModeInputs, sized: number[][] = []): SplitMode {
 	switch (name) {
+		case 'maxSize':
+			return { mode: 'groups', groups: sized };
 		case 'ranges':
 			return { mode: 'ranges', ranges: i.ranges };
 		case 'extract':

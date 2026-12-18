@@ -99,6 +99,8 @@
 	.shell {
 		display: grid;
 		grid-template-columns: var(--sidebar-w) 1fr;
+		/* One row of exactly the window height: .content scrolls, not the document. */
+		grid-template-rows: minmax(0, 1fr);
 		height: 100vh;
 		height: 100dvh;
 	}
@@ -188,6 +190,10 @@
 	}
 
 	.content {
+		/* Containing block for absolutely positioned descendants (hidden inputs), so they
+		   scroll with the content instead of stretching the document. */
+		position: relative;
+		min-height: 0;
 		overflow: auto;
 		padding: var(--space-6) var(--space-7);
 		/* Edge-to-edge on Android: keep content clear of the status bar. */
@@ -202,7 +208,7 @@
 	@media (max-width: 720px) {
 		.shell {
 			grid-template-columns: 1fr;
-			grid-template-rows: 1fr calc(var(--bottomnav-h) + env(safe-area-inset-bottom));
+			grid-template-rows: minmax(0, 1fr) calc(var(--bottomnav-h) + env(safe-area-inset-bottom));
 		}
 		.sidebar {
 			display: none;

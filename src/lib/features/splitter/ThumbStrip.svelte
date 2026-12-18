@@ -55,10 +55,17 @@
 	.strip {
 		display: flex;
 		flex-wrap: wrap;
+		/* Long documents scroll inside the strip, so the options below stay close. */
+		max-height: min(560px, 60vh);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding-right: var(--space-2);
 		align-items: flex-start;
 		gap: var(--space-3) var(--space-1);
 		margin: 0;
-		padding: 0;
+		padding-left: 0;
+		padding-top: 0;
+		padding-bottom: 0;
 		list-style: none;
 	}
 	.page {

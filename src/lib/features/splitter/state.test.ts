@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildMode,
 	defaultInputs,
+	formatBytes,
+	megabytes,
 	pageGroups,
 	pagesLabel,
 	setOutputName,
@@ -69,5 +71,27 @@ describe('toggleCut', () => {
 describe('pageGroups', () => {
 	it('assigns each page to its first output', () => {
 		expect(pageGroups([{ pages: [1, 2] }, { pages: [4] }], 5)).toEqual([0, 0, null, 1, null]);
+	});
+});
+
+describe('max size', () => {
+	it('sends the estimated groups as a groups plan', () => {
+		expect(buildMode('maxSize', defaultInputs(), [[1, 2], [3]])).toEqual({
+			mode: 'groups',
+			groups: [[1, 2], [3]]
+		});
+	});
+	it('converts megabytes and rejects nonsense', () => {
+		expect(megabytes(10)).toBe(10 * 1024 * 1024);
+		expect(megabytes('1.5')).toBe(1572864);
+		expect(megabytes(0)).toBe(0);
+		expect(megabytes(-2)).toBe(0);
+		expect(megabytes('abc')).toBe(0);
+	});
+	it('formats sizes for people', () => {
+		expect(formatBytes(10 * 1024 * 1024)).toBe('10 MB');
+		expect(formatBytes(1572864)).toBe('1.5 MB');
+		expect(formatBytes(320 * 1024)).toBe('320 KB');
+		expect(formatBytes(10)).toBe('1 KB');
 	});
 });

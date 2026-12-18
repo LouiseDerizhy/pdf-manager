@@ -91,6 +91,8 @@ pub enum SplitMode {
     Bookmarks { level: usize },
     /// The names textarea defines the outputs: `Name | 4-9` per line.
     List,
+    /// Groups computed elsewhere, e.g. by [`crate::size_groups`].
+    Groups { groups: Vec<Vec<u32>> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -224,6 +226,17 @@ pub fn preview_split(
             groups
         }
         SplitMode::PerPage => (1..=total).map(|p| vec![p]).collect(),
+        SplitMode::Groups { groups } => {
+            if groups.is_empty() || groups.iter().any(|g| g.is_empty()) {
+                return Err(invalid("Every file needs at least one page."));
+            }
+            if let Some(p) = groups.iter().flatten().find(|p| **p == 0 || **p > total) {
+                return Err(invalid(format!(
+                    "Page {p} does not exist: this PDF has {total} pages."
+                )));
+            }
+            groups.clone()
+        }
         SplitMode::Bookmarks { level } => {
             let (g, titles) = bookmark_groups(total, outline, (*level).max(1))?;
             bookmarks = titles;

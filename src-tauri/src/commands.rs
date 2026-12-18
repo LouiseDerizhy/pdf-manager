@@ -141,6 +141,26 @@ pub async fn inspect_file<R: Runtime>(
     .await
 }
 
+/// Page groups for "split by maximum size" (estimated; see `pdf_core::size`).
+#[tauri::command]
+pub async fn size_groups<R: Runtime>(
+    app: AppHandle<R>,
+    file: FileRef,
+    password: Option<String>,
+    max_bytes: u64,
+) -> CmdResult<pdf_core::SizeGroups> {
+    blocking(move || {
+        let bytes = files::read_bytes(&app, &file)?;
+        Ok(pdf_core::size_groups(
+            &bytes,
+            password.as_deref(),
+            max_bytes,
+            &pdf_core::NoProgress,
+        )?)
+    })
+    .await
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
 pub enum JobEvent {
@@ -164,6 +184,8 @@ pub struct SplitGroupsArgs {
     pub conflict: ConflictPolicy,
     #[serde(default)]
     pub keep_metadata: bool,
+    #[serde(default)]
+    pub keep_bookmarks: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -206,6 +228,7 @@ pub async fn split_groups<R: Runtime>(
             &args.groups,
             ExtractOptions {
                 keep_metadata: args.keep_metadata,
+                keep_bookmarks: args.keep_bookmarks,
             },
             &sink,
             &mut |i, out| {

@@ -11,6 +11,7 @@ import type {
 	OutputInfo,
 	PdfInfo,
 	PickedFile,
+	SizeGroups,
 	SplitPlan,
 	SplitRequest,
 	WrittenFile
@@ -38,6 +39,7 @@ export interface SplitGroupsArgs {
 	subDir?: string | null;
 	conflict?: ConflictPolicy;
 	keepMetadata?: boolean;
+	keepBookmarks?: boolean;
 }
 
 /** Run a split job. `onEvent` receives start (with job id), progress and each written file. */
@@ -49,5 +51,7 @@ export function splitGroups(args: SplitGroupsArgs, onEvent: (e: JobEvent) => voi
 
 export const previewSplit = (pageCount: number, outline: OutlineEntry[], request: SplitRequest) =>
 	invoke<SplitPlan>('preview_split', { pageCount, outline, request });
+export const sizeGroups = (file: FileRef, password: string | null, maxBytes: number) =>
+	invoke<SizeGroups>('size_groups', { file, password, maxBytes });
 export const fillNames = (pattern: string, outputs: OutputInfo[], ctx: NamingContext) =>
 	invoke<string>('fill_names', { pattern, outputs, ctx });

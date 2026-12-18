@@ -12,7 +12,7 @@
 		PdfInfo,
 		PickedFile,
 		Progress,
-		SplitModeName,
+		SizeGroups,
 		SplitPlan,
 		WrittenFile
 	} from '#lib/ipc/types.ts';
@@ -32,7 +32,17 @@
 	} from '#lib/ui/index.ts';
 	import NamesEditor from './NamesEditor.svelte';
 	import ThumbStrip from './ThumbStrip.svelte';
-	import { MODES, buildMode, copyList, defaultInputs, pageGroups, toggleCut } from './state.ts';
+	import {
+		MODES,
+		buildMode,
+		copyList,
+		defaultInputs,
+		formatBytes,
+		megabytes,
+		pageGroups,
+		toggleCut,
+		type UiMode
+	} from './state.ts';
 
 	const gw = files();
 	const FEATURE = 'split';
@@ -48,7 +58,7 @@
 	let dragging = $state(false);
 
 	// ---- plan inputs --------------------------------------------------------
-	let modeName = $state<SplitModeName>('ranges');
+	let modeName = $state<UiMode>('ranges');
 	let inputs = $state(defaultInputs());
 	let names = $state('');
 	let pattern = $state(DEFAULT_PATTERN);
@@ -59,8 +69,12 @@
 	let subfolder = $state(true);
 	let conflict = $state<ConflictPolicy>('rename');
 	let keepMetadata = $state(true);
+	let keepBookmarks = $state(true);
 
 	// ---- plan / job ---------------------------------------------------------
+	let sized = $state<{ key: string; result: SizeGroups } | null>(null);
+	const maxBytes = $derived(megabytes(inputs.maxMb));
+	const sizeKey = $derived(source ? `${fileKey(source.file)}#${maxBytes}` : '');
 	let plan = $state<SplitPlan | null>(null);
 	let planError = $state<AppError | null>(null);
 	let running = $state(false);
@@ -90,6 +104,14 @@
 			w.source === 'naming' && w.kind === 'unusedLines' ? w.lines : []
 		) ?? []
 	);
+	const oversized = $derived(
+		modeName === 'maxSize' && sized?.key === sizeKey ? sized.result.oversized : []
+	);
+	/** Limit used for the last run, to check the real sizes against. */
+	let ranLimit = $state<number | null>(null);
+	const overLimit = $derived(
+		ranLimit === null ? [] : written.filter((w) => !w.skipped && w.bytes > ranLimit!)
+	);
 	const otherWarnings = $derived(
 		plan?.warnings.filter((w) => !(w.source === 'naming' && w.kind === 'unusedLines')) ?? []
 	);
@@ -103,12 +125,37 @@
 		return () => off?.();
 	});
 
+	// Max size: estimate groups in Rust first (needs the file), then plan them like any mode.
+	$effect(() => {
+		if (modeName !== 'maxSize' || !info || !source || sized?.key === sizeKey) return;
+		const key = sizeKey;
+		const file = source.file;
+		const pw = needsPassword ? password : null;
+		const bytes = maxBytes;
+		plan = null;
+		const t = setTimeout(async () => {
+			try {
+				sized = { key, result: await cmd.sizeGroups(file, pw, bytes) };
+				planError = null;
+			} catch (e) {
+				sized = null;
+				planError = e as AppError;
+			}
+		}, 300);
+		return () => clearTimeout(t);
+	});
+	const sizeReady = $derived(modeName !== 'maxSize' || sized?.key === sizeKey);
+
 	// Live preview, debounced 150 ms (SPEC 1.2).
 	$effect(() => {
-		if (!info) return;
+		if (!info || !sizeReady) return;
 		const pageCount = info.pageCount;
 		const outline = info.outline;
-		const request = { mode: buildMode(modeName, inputs), names, naming };
+		const request = {
+			mode: buildMode(modeName, inputs, sized?.result.groups),
+			names,
+			naming
+		};
 		const t = setTimeout(async () => {
 			try {
 				plan = await cmd.previewSplit(pageCount, outline, request);
@@ -220,6 +267,7 @@
 	async function run() {
 		if (!source || !info || !plan || !outputDir || running) return;
 		running = true;
+		ranLimit = modeName === 'maxSize' ? maxBytes : null;
 		written = [];
 		progress = null;
 		try {
@@ -232,7 +280,8 @@
 					outputDir,
 					subDir,
 					conflict,
-					keepMetadata
+					keepMetadata,
+					keepBookmarks: keepBookmarks && info.outline.length > 0
 				},
 				(e) => {
 					if (e.event === 'started') jobId = e.jobId;
@@ -431,6 +480,27 @@
 								{ value: '3', label: 'Subsections (level 3)' }
 							]}
 						/>
+					{:else if modeName === 'maxSize'}
+						<TextField
+							id="split-maxsize"
+							label="Largest file size (MB)"
+							type="number"
+							min="0.01"
+							step="any"
+							bind:value={inputs.maxMb}
+							hint="Sizes are estimated before splitting and checked after."
+						/>
+						{#if oversized.length}
+							<p class="error" role="status">
+								<CircleAlert size={16} strokeWidth={2.5} aria-hidden="true" />
+								{oversized.length === 1 ? 'Page' : 'Pages'}
+								{oversized.join(', ')}
+								{oversized.length === 1 ? 'is' : 'are'} larger than {formatBytes(maxBytes)} on
+								{oversized.length === 1 ? 'its' : 'their'} own, so
+								{oversized.length === 1 ? 'it gets' : 'each gets'} a file that is over the limit.
+							</p>
+						{/if}
+						{#if !sizeReady && !planError}<p class="hint">Estimating sizes…</p>{/if}
 					{:else if modeName === 'list'}
 						<p class="hint">Write the files in the list below, one per line: name | pages.</p>
 					{/if}
@@ -515,6 +585,14 @@
 						hint="Copies the document information into every file."
 						bind:checked={keepMetadata}
 					/>
+					{#if info.outline.length}
+						<Toggle
+							id="split-bookmarks"
+							label="Keep bookmarks"
+							hint="Each file gets the bookmarks that point to its pages."
+							bind:checked={keepBookmarks}
+						/>
+					{/if}
 					{#if gw.kind !== 'android'}
 						<Select
 							id="split-conflict"
@@ -546,6 +624,15 @@
 			{/if}
 
 			{#if written.length && !running}
+				{#if overLimit.length && ranLimit !== null}
+					<p class="error" role="status">
+						<CircleAlert size={16} strokeWidth={2.5} aria-hidden="true" />
+						{overLimit.length}
+						{overLimit.length === 1 ? 'file came' : 'files came'} out larger than {formatBytes(
+							ranLimit
+						)}. Try a smaller limit.
+					</p>
+				{/if}
 				<div class="results">
 					<div class="results-head">
 						<h2>Created</h2>
@@ -557,6 +644,7 @@
 						{#each written as w, i (i)}
 							<li>
 								<span class="mono">{w.name}</span>
+								{#if !w.skipped}<span class="meta size mono">{formatBytes(w.bytes)}</span>{/if}
 								{#if w.skipped}<span class="meta">skipped, already exists</span>
 								{:else}
 									<Button variant="ghost" size="sm" onclick={() => openInReader(w)}>
@@ -728,6 +816,9 @@
 		padding: var(--space-1) var(--space-3);
 		border-bottom: var(--border-w) solid var(--border);
 		font-size: var(--text-sm);
+	}
+	.results .size {
+		margin-left: auto;
 	}
 	.results li:last-child {
 		border-bottom: 0;

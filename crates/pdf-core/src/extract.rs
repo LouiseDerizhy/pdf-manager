@@ -7,10 +7,10 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
-use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
+use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, dictionary};
 
 use crate::error::{PdfError, Result};
-use crate::inspect::inherited;
+use crate::inspect::{OutlineEntry, inherited, outline};
 
 /// Inheritable page attributes (PDF 32000-1, table 30) that must be copied onto a
 /// page when it is moved under a new `/Pages` root.
@@ -20,6 +20,10 @@ const INHERITABLE: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate
 pub struct ExtractOptions {
     /// Copy the document info dictionary (title, author, ...).
     pub keep_metadata: bool,
+    /// Rebuild the bookmarks that point into the output's pages (SPEC 1.4, P1).
+    /// Bookmarks whose target page is not in the output are dropped; their children
+    /// move up to the nearest kept ancestor.
+    pub keep_bookmarks: bool,
 }
 
 /// Create a document containing `pages` (1-based, in this order; repeats allowed).
@@ -105,6 +109,7 @@ pub fn extract_pages(src: &Document, pages: &[u32], opts: ExtractOptions) -> Res
     // New page tree. A page listed twice gets its own dictionary the second time.
     let pages_id = out.new_object_id();
     let mut kids = Vec::with_capacity(selected_ids.len());
+    let mut kid_ids = Vec::with_capacity(selected_ids.len());
     let mut used: HashSet<ObjectId> = HashSet::new();
     for id in &selected_ids {
         let mut dict = page_dicts[id].clone();
@@ -120,6 +125,7 @@ pub fn extract_pages(src: &Document, pages: &[u32], opts: ExtractOptions) -> Res
             nid
         };
         kids.push(Object::Reference(new_id));
+        kid_ids.push(new_id);
     }
 
     // Drop dangling references (to pages or objects that were not copied).
@@ -142,6 +148,11 @@ pub fn extract_pages(src: &Document, pages: &[u32], opts: ExtractOptions) -> Res
         null_dangling(&mut af, &present);
         catalog.set("AcroForm", af);
     }
+    if opts.keep_bookmarks
+        && let Some(outlines_id) = build_outline(&mut out, &outline(src), pages, &kid_ids)
+    {
+        catalog.set("Outlines", outlines_id);
+    }
     let catalog_id = out.add_object(catalog);
     out.trailer.set("Root", catalog_id);
     if let Some(info) = info {
@@ -152,6 +163,115 @@ pub fn extract_pages(src: &Document, pages: &[u32], opts: ExtractOptions) -> Res
         }
     }
     Ok(out)
+}
+
+struct Node<'a> {
+    entry: &'a OutlineEntry,
+    page: ObjectId,
+    parent: Option<usize>,
+    children: Vec<usize>,
+}
+
+/// Write an outline tree for the output. `pages[i]` (source page number) is the
+/// output page whose object id is `page_ids[i]`. Returns the `/Outlines` id, or
+/// `None` when no bookmark targets an output page.
+fn build_outline(
+    out: &mut Document,
+    entries: &[OutlineEntry],
+    pages: &[u32],
+    page_ids: &[ObjectId],
+) -> Option<ObjectId> {
+    // First occurrence of each source page in the output.
+    let mut target: HashMap<u32, ObjectId> = HashMap::new();
+    for (p, id) in pages.iter().zip(page_ids) {
+        target.entry(*p).or_insert(*id);
+    }
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut roots: Vec<usize> = Vec::new();
+    // Kept ancestors of the current entry, as (level, node index).
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    for entry in entries {
+        while stack.last().is_some_and(|(l, _)| *l >= entry.level) {
+            stack.pop();
+        }
+        let Some(&page) = target.get(&entry.page) else {
+            continue;
+        };
+        let idx = nodes.len();
+        let parent = stack.last().map(|(_, i)| *i);
+        match parent {
+            Some(p) => nodes[p].children.push(idx),
+            None => roots.push(idx),
+        }
+        nodes.push(Node {
+            entry,
+            page,
+            parent,
+            children: Vec::new(),
+        });
+        stack.push((entry.level, idx));
+    }
+    if nodes.is_empty() {
+        return None;
+    }
+
+    let root_id = out.new_object_id();
+    let ids: Vec<ObjectId> = nodes.iter().map(|_| out.new_object_id()).collect();
+    let link = |dict: &mut Dictionary, list: &[usize]| {
+        if let (Some(first), Some(last)) = (list.first(), list.last()) {
+            dict.set("First", ids[*first]);
+            dict.set("Last", ids[*last]);
+        }
+    };
+    for (i, node) in nodes.iter().enumerate() {
+        let siblings = match node.parent {
+            Some(p) => &nodes[p].children,
+            None => &roots,
+        };
+        let pos = siblings.iter().position(|s| *s == i).unwrap_or(0);
+        let mut dict = dictionary! {
+            "Title" => text_string(&node.entry.title),
+            "Parent" => node.parent.map_or(root_id, |p| ids[p]),
+            "Dest" => vec![node.page.into(), "Fit".into()],
+        };
+        if pos > 0 {
+            dict.set("Prev", ids[siblings[pos - 1]]);
+        }
+        if let Some(next) = siblings.get(pos + 1) {
+            dict.set("Next", ids[*next]);
+        }
+        if !node.children.is_empty() {
+            link(&mut dict, &node.children);
+            // Open, showing all descendants.
+            dict.set("Count", descendants(&nodes, i) as i64);
+        }
+        out.objects.insert(ids[i], Object::Dictionary(dict));
+    }
+    let mut root = dictionary! { "Type" => "Outlines", "Count" => nodes.len() as i64 };
+    link(&mut root, &roots);
+    out.objects.insert(root_id, Object::Dictionary(root));
+    Some(root_id)
+}
+
+fn descendants(nodes: &[Node], i: usize) -> usize {
+    nodes[i]
+        .children
+        .iter()
+        .map(|c| 1 + descendants(nodes, *c))
+        .sum()
+}
+
+/// A PDF text string: PDFDocEncoding-compatible ASCII as is, anything else as UTF-16BE.
+fn text_string(s: &str) -> Object {
+    if s.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+        Object::String(s.as_bytes().to_vec(), StringFormat::Literal)
+    } else {
+        let mut bytes = vec![0xfe, 0xff];
+        for u in s.encode_utf16() {
+            bytes.extend_from_slice(&u.to_be_bytes());
+        }
+        Object::String(bytes, StringFormat::Hexadecimal)
+    }
 }
 
 /// Serialize a document to bytes.
@@ -201,5 +321,22 @@ fn null_dangling(obj: &mut Object, present: &HashSet<ObjectId>) {
             .iter_mut()
             .for_each(|(_, v)| null_dangling(v, present)),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_strings_use_utf16_for_non_ascii() {
+        assert_eq!(
+            text_string("Bab 1"),
+            Object::String(b"Bab 1".to_vec(), StringFormat::Literal)
+        );
+        let Object::String(bytes, _) = text_string("Été") else {
+            panic!("not a string");
+        };
+        assert_eq!(bytes, [0xfe, 0xff, 0x00, 0xc9, 0x00, 0x74, 0x00, 0xe9]);
     }
 }

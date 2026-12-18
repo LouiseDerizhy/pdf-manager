@@ -136,9 +136,17 @@ export type SplitMode =
 	| { mode: 'cutAfter'; pages: string }
 	| { mode: 'perPage' }
 	| { mode: 'bookmarks'; level: number }
-	| { mode: 'list' };
+	| { mode: 'list' }
+	| { mode: 'groups'; groups: number[][] };
 
 export type SplitModeName = SplitMode['mode'];
+
+/** Result of size_groups: estimated groups for "split by maximum size". */
+export interface SizeGroups {
+	groups: number[][];
+	estimates: number[];
+	oversized: number[];
+}
 
 export interface SplitRequest {
 	mode: SplitMode;

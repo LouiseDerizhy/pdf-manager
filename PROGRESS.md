@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-**Fase 3 — Splitter**: P0 selesai; P1 tambahan (split per ukuran, pertahankan bookmark) sedang dikerjakan.
+**Fase 4 — Merger** (berikutnya). Fase 3 selesai termasuk P1.
 
 ## Done
 
@@ -13,6 +13,10 @@
 - Command Tauri `preview_split`, `fill_names`; `pick_dir` Android memanggil `persist_uri_permission`.
 - UI `Splitter.svelte`: SegmentedControl mode, input per mode dengan validasi live (debounce 150 ms) dan token salah ditandai inversi, strip thumbnail PDF.js (badge nomor output, pembatas grup, gunting di celah untuk mode Cut after), editor nama (textarea ↔ tabel dua arah, pola untuk baris kosong, Fill/Clear/Copy), opsi simpan (folder diingat per fitur, subfolder `{nama}_split`, konflik rename/overwrite/skip, metadata), Ctrl+Enter, progress + Cancel, daftar hasil + Open folder + Open in Reader, peringatan file >200 MB di Android.
 - P1 yang sudah masuk: bookmark (level 1–3), ganjil/genap (via Extract), range terbalik + peringatan, gunting visual, pertahankan/kosongkan metadata.
+- P1 **pertahankan bookmark**: `ExtractOptions.keep_bookmarks` membangun ulang outline per output (halaman dipetakan ulang, bookmark di luar output dibuang, anaknya naik ke leluhur terdekat yang tersisa, judul non-ASCII sebagai UTF-16BE). Toggle "Keep bookmarks" hanya muncul jika PDF punya outline.
+- P1 **split per ukuran maksimum**: `pdf_core::size_groups` mengestimasi ukuran per grup dari objek yang dijangkau halaman (objek bersama dihitung sekali per file), greedy berurutan; halaman yang sendirian melebihi batas dilaporkan (`oversized`). Hasilnya masuk plan lewat `SplitMode::Groups`. UI mode "Max size" (MB), ukuran nyata tiap file ditampilkan dan dicek setelah tulis. Test: estimasi vs ukuran nyata < 15%, objek bersama, halaman oversize, batas terlalu kecil, terenkripsi, cancel.
+- Perbaikan layout: baris grid shell `minmax(0, 1fr)` + `.content` `position: relative` → yang scroll hanya area konten (sebelumnya seluruh dokumen ikut scroll). Strip thumbnail dibatasi `min(560px, 60vh)` dan scroll sendiri untuk PDF panjang.
+- E2E kedua `tests/e2e/desktop-split-p1.mjs`: bookmark dipertahankan (divalidasi dengan `examples/inspect`), 300 halaman dengan batas 30 KB → 4 file, terbesar 25.9 KB.
 - E2E desktop (`tests/e2e/desktop-split.mjs`, WebView2 via CDP): range salah → pesan + tombol nonaktif; `1-3, 4-end` + nama `intro`/`rest` → `intro.pdf`, `rest.pdf`; Each page → 8 file; tidak ada `.tmp`, file asli tidak berubah, tanpa error JS. Output divalidasi ulang dengan lopdf (ukuran + `/Rotate` sesuai sumber). Tampilan dicek di Light dan Dark.
 
 ### Fase 2 — Android spike (2026-12-19) — **berhasil di emulator**
@@ -61,8 +65,8 @@
 
 ## Next
 
-1. Fase 3 P1: split berdasarkan ukuran maksimum; pertahankan bookmark yang relevan di output.
-2. Fase 4: Merger.
+1. Fase 4: Merger (SPEC 2): merge apa adanya, normalisasi ukuran via Form XObject + `cm`, Fit/Fill, auto-rotate, margin, UI daftar drag-reorder.
+2. Fase 5: Reader.
 
 ---
 
@@ -164,6 +168,8 @@
 | 2026-12-19 | Folder output terakhir per fitur sementara disimpan di `localStorage` (`pdfm.outdir.<fitur>`) | `tauri-plugin-store` baru ditambahkan di Fase 5 bersama recent files; dipindah saat itu. |
 | 2026-12-19 | Mode daftar (`nama \| halaman`) memakai error per baris `LineRange` | User perlu tahu baris mana yang salah, bukan hanya token. |
 | 2026-12-19 | ESLint mengabaikan `static/pdfjs/` | File vendor hasil salin, bukan kode kita. |
+| 2026-12-19 | Split per ukuran = estimasi di Rust (`size_groups`) lalu `SplitMode::Groups`, bukan mode di `preview_split` | `preview_split` sengaja tidak membaca file (cepat, dipanggil tiap ketikan); estimasi ukuran butuh isi PDF. Ukuran nyata diverifikasi setelah tulis sesuai SPEC ("perkiraan, diverifikasi setelah tulis"). |
+| 2026-12-19 | Bookmark yang induknya dibuang dinaikkan ke leluhur terdekat yang tersisa | Lebih berguna daripada membuang seluruh cabang; tidak ada bookmark yang menunjuk halaman di luar file. |
 
 ## Open Questions
 

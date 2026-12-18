@@ -11,6 +11,9 @@ fn main() {
                     .map(|p| format!("{}x{}r{}", p.width, p.height, p.rotate))
                     .collect();
                 println!("{path}: {} pages [{}]", i.page_count, pages.join(", "));
+                for e in &i.outline {
+                    println!("  {}{} -> p{}", "  ".repeat(e.level - 1), e.title, e.page);
+                }
             }
             Err(e) => println!("{path}: ERROR {e}"),
         }

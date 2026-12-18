@@ -27,6 +27,7 @@ pub fn run() {
             commands::default_output_dir,
             commands::read_file,
             commands::inspect_file,
+            commands::size_groups,
             commands::split_groups,
             commands::preview_names,
             commands::preview_split,

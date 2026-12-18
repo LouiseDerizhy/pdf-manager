@@ -208,3 +208,66 @@ fn plan_then_execute_produces_exactly_the_planned_outputs() {
         }
     }
 }
+
+fn run_with(bytes: &[u8], groups: &[Vec<u32>], opts: ExtractOptions) -> Vec<Vec<u8>> {
+    let mut outs = Vec::new();
+    split_groups(bytes, None, groups, opts, &NoProgress, &mut |_, b| {
+        outs.push(b);
+        Ok(())
+    })
+    .unwrap();
+    outs
+}
+
+fn titles(bytes: &[u8]) -> Vec<(usize, String, u32)> {
+    inspect(bytes, None)
+        .unwrap()
+        .outline
+        .into_iter()
+        .map(|e| (e.level, e.title, e.page))
+        .collect()
+}
+
+#[test]
+fn keep_bookmarks_remaps_pages_and_promotes_orphans() {
+    let src = with_outline();
+    let opts = ExtractOptions {
+        keep_bookmarks: true,
+        ..Default::default()
+    };
+    let outs = run_with(
+        &src,
+        &[(1..=5).collect(), (4..=8).collect(), vec![10]],
+        opts,
+    );
+
+    assert_eq!(
+        titles(&outs[0]),
+        vec![
+            (1, "Chapter 1".into(), 1),
+            (2, "Section 1.1".into(), 2),
+            (2, "Section 1.2".into(), 4),
+        ]
+    );
+    // Chapter 1 (page 1) is not in this output: its section moves up a level.
+    assert_eq!(
+        titles(&outs[1]),
+        vec![(1, "Section 1.2".into(), 1), (1, "Chapter 2".into(), 3)]
+    );
+    // No bookmark points at page 10.
+    assert!(titles(&outs[2]).is_empty());
+    for out in &outs {
+        let doc = lopdf::Document::load_mem(out).unwrap();
+        assert_eq!(
+            doc.get_pages().len(),
+            inspect(out, None).unwrap().page_count as usize
+        );
+    }
+}
+
+#[test]
+fn bookmarks_are_dropped_unless_asked_for() {
+    let src = with_outline();
+    let outs = run_with(&src, &[(1..=10).collect()], ExtractOptions::default());
+    assert!(titles(&outs[0]).is_empty());
+}
