@@ -1,0 +1,233 @@
+<script lang="ts">
+	import '@fontsource-variable/archivo/wdth.css';
+	import '@fontsource-variable/jetbrains-mono/wght.css';
+	import '../app.css';
+
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { Moon, Sun } from '@lucide/svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import { NAV, SETTINGS_NAV } from '#lib/nav.ts';
+	import { theme } from '#lib/theme.svelte.ts';
+	import { IconButton, Toast } from '#lib/ui/index.ts';
+
+	let { children }: { children: Snippet } = $props();
+
+	const all = [...NAV, SETTINGS_NAV];
+	const isActive = (href: string) => page.url.pathname.startsWith(href);
+	let resolved = $state<'light' | 'dark'>('light');
+
+	onMount(() => {
+		theme.apply();
+		resolved = theme.resolved();
+		const mq = matchMedia('(prefers-color-scheme: dark)');
+		const onChange = () => (resolved = theme.resolved());
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
+
+	function toggleTheme() {
+		theme.toggle();
+		resolved = theme.resolved();
+	}
+
+	// Ctrl/Cmd + 1..4 switches feature, Ctrl/Cmd + , opens settings.
+	function onkeydown(e: KeyboardEvent) {
+		if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+		const item = all.find((n) => n.shortcut === e.key);
+		if (item) {
+			e.preventDefault();
+			goto(resolve(item.href));
+		}
+	}
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="shell">
+	<nav class="sidebar" aria-label="Main">
+		<a class="brand" href={resolve('/split')} aria-label="PDF Manager home">
+			<span class="mark" aria-hidden="true"></span>
+			<span>PDF Manager</span>
+		</a>
+		<ul>
+			{#each NAV as item (item.href)}
+				<li>
+					<a href={resolve(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
+						<item.icon size={18} aria-hidden="true" />
+						<span>{item.label}</span>
+						<kbd class="mono" aria-hidden="true">Ctrl {item.shortcut}</kbd>
+					</a>
+				</li>
+			{/each}
+		</ul>
+		<div class="foot">
+			<a
+				href={resolve(SETTINGS_NAV.href)}
+				aria-current={isActive(SETTINGS_NAV.href) ? 'page' : undefined}
+			>
+				<SETTINGS_NAV.icon size={18} aria-hidden="true" />
+				<span>{SETTINGS_NAV.label}</span>
+			</a>
+			<IconButton
+				label={resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+				onclick={toggleTheme}
+			>
+				{#if resolved === 'dark'}<Sun />{:else}<Moon />{/if}
+			</IconButton>
+		</div>
+	</nav>
+
+	<main class="content">
+		{@render children()}
+	</main>
+
+	<nav class="bottom" aria-label="Main">
+		{#each all as item (item.href)}
+			<a href={resolve(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
+				<item.icon size={20} aria-hidden="true" />
+				<span>{item.label}</span>
+			</a>
+		{/each}
+	</nav>
+</div>
+
+<Toast />
+
+<style>
+	.shell {
+		display: grid;
+		grid-template-columns: var(--sidebar-w) 1fr;
+		height: 100vh;
+		height: 100dvh;
+	}
+
+	.sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-5);
+		padding: var(--space-4) var(--space-3);
+		border-right: var(--border-w) solid var(--border);
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: 0 var(--space-2);
+		color: var(--fg);
+		font-weight: 800;
+		font-stretch: 112%;
+		text-decoration: none;
+	}
+	/* Folded-corner sheet mark */
+	.mark {
+		width: 14px;
+		height: 20px;
+		background: var(--fg);
+		clip-path: polygon(0 0, 65% 0, 100% 25%, 100% 100%, 0 100%);
+	}
+	ul {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.sidebar a:not(.brand) {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		height: 36px;
+		padding: 0 var(--space-2);
+		border-radius: var(--radius);
+		color: var(--fg-soft);
+		text-decoration: none;
+		font-weight: 500;
+		transition:
+			background var(--dur) var(--ease),
+			color var(--dur) var(--ease);
+	}
+	.sidebar a:not(.brand):hover {
+		background: var(--surface);
+		color: var(--fg);
+	}
+	.sidebar a[aria-current='page'] {
+		background: var(--fg);
+		color: var(--bg);
+		font-weight: 650;
+	}
+	.sidebar a[aria-current='page']:hover {
+		background: var(--fg);
+		color: var(--bg);
+	}
+	kbd {
+		margin-left: auto;
+		font-size: 10px;
+		color: var(--muted);
+		opacity: 0;
+		transition: opacity var(--dur) var(--ease);
+	}
+	.sidebar a:hover kbd,
+	.sidebar a:focus-visible kbd {
+		opacity: 1;
+	}
+	.sidebar a[aria-current='page'] kbd {
+		color: var(--bg);
+	}
+	.foot {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-top: auto;
+		padding-top: var(--space-3);
+		border-top: var(--border-w) solid var(--border);
+	}
+	.foot a {
+		flex: 1;
+	}
+
+	.content {
+		overflow: auto;
+		padding: var(--space-6) var(--space-7);
+	}
+
+	.bottom {
+		display: none;
+	}
+
+	/* Narrow screens (and Android later): bottom navigation with ≥44px targets. */
+	@media (max-width: 720px) {
+		.shell {
+			grid-template-columns: 1fr;
+			grid-template-rows: 1fr var(--bottomnav-h);
+		}
+		.sidebar {
+			display: none;
+		}
+		.content {
+			padding: var(--space-5) var(--space-4);
+		}
+		.bottom {
+			display: grid;
+			grid-template-columns: repeat(5, 1fr);
+			border-top: var(--border-w) solid var(--border);
+			background: var(--bg);
+		}
+		.bottom a {
+			display: grid;
+			place-items: center;
+			align-content: center;
+			gap: 2px;
+			min-height: var(--touch-min);
+			color: var(--muted);
+			font-size: var(--text-xs);
+			text-decoration: none;
+		}
+		.bottom a[aria-current='page'] {
+			color: var(--fg);
+			font-weight: 700;
+			box-shadow: inset 0 var(--border-w-strong) 0 var(--fg);
+		}
+	}
+</style>

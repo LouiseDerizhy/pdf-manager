@@ -1,0 +1,169 @@
+/*
+ * PDF Manager design tokens.
+ * Monochrome only: black, white and greys. No accent colours.
+ * State is shown through inversion, border weight and typography.
+ * Components must use these custom properties, never raw colour values.
+ */
+
+:root {
+	/* Light (paper) — default */
+	--bg: #ffffff;
+	--fg: #000000;
+	--fg-soft: #3a3a3a;
+	--muted: #6b6b6b;
+	--border: #d4d4d4;
+	--border-strong: #000000;
+	--surface: #f4f4f4;
+	--surface-2: #e9e9e9;
+	--overlay: rgb(0 0 0 / 0.45);
+	--sheet: #ffffff;
+
+	--font-sans: 'Archivo Variable', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+	/* Type scale (1.25 major third), base 14px for a dense desktop tool. */
+	--text-xs: 0.75rem;
+	--text-sm: 0.8125rem;
+	--text-md: 0.875rem;
+	--text-lg: 1.125rem;
+	--text-xl: 1.5rem;
+	--text-2xl: 2.25rem;
+	--text-3xl: 3rem;
+
+	/* 8px grid */
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 48px;
+	--space-8: 64px;
+
+	/* Controls are rounded; paper-like elements (pages, sheets) keep crisp corners. */
+	--radius: 6px;
+	--radius-lg: 8px;
+	--radius-sheet: 2px;
+
+	--border-w: 1px;
+	--border-w-strong: 2px;
+
+	--control-h: 32px;
+	--touch-min: 44px;
+
+	--dur: 160ms;
+	--ease: cubic-bezier(0.2, 0, 0, 1);
+
+	--sidebar-w: 216px;
+	--bottomnav-h: 60px;
+
+	color-scheme: light;
+}
+
+/* Dark (ink): follow the system unless the user has chosen a theme. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--bg: #000000;
+		--fg: #ffffff;
+		--fg-soft: #cfcfcf;
+		--muted: #9e9e9e;
+		--border: #333333;
+		--border-strong: #ffffff;
+		--surface: #141414;
+		--surface-2: #222222;
+		--overlay: rgb(0 0 0 / 0.7);
+		--sheet: #0c0c0c;
+		color-scheme: dark;
+	}
+}
+
+:root[data-theme='dark'] {
+	--bg: #000000;
+	--fg: #ffffff;
+	--fg-soft: #cfcfcf;
+	--muted: #9e9e9e;
+	--border: #333333;
+	--border-strong: #ffffff;
+	--surface: #141414;
+	--surface-2: #222222;
+	--overlay: rgb(0 0 0 / 0.7);
+	--sheet: #0c0c0c;
+	color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--dur: 0ms;
+	}
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0ms !important;
+		transition-duration: 0ms !important;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+}
+
+body {
+	background: var(--bg);
+	color: var(--fg);
+	font-family: var(--font-sans);
+	font-size: var(--text-md);
+	line-height: 1.5;
+	font-feature-settings: 'tnum' 1;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+p {
+	margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+::selection {
+	background: var(--fg);
+	color: var(--bg);
+}
+
+:focus-visible {
+	outline: var(--border-w-strong) solid var(--fg);
+	outline-offset: 2px;
+}
+
+.mono {
+	font-family: var(--font-mono);
+	font-feature-settings: 'zero' 1;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
