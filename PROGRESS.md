@@ -2,9 +2,20 @@
 
 ## Current Phase
 
-**Fase 1 — pdf-core fondasi** (sedang dikerjakan)
+**Fase 2 — Android spike** (sedang dikerjakan)
 
 ## Done
+
+### Fase 1 — pdf-core fondasi (2026-12-19)
+
+- `error.rs`: `PdfError` (thiserror + serde `{"kind": ..., ...fields}` camelCase) dengan pesan Inggris yang bisa dibaca; `guard()` membungkus semua pemanggilan lopdf dengan `catch_unwind` → `PdfError::Internal`, jadi PDF rusak tidak pernah membuat app crash.
+- `inspect.rs`: `load_document(bytes, password)` (cek header `%PDF-` dalam 1024 byte pertama, file kosong, bukan PDF, rusak, tanpa halaman, butuh password / password salah / enkripsi tak didukung) dan `inspect()` → jumlah halaman, MediaBox/CropBox (CropBox dipotong ke MediaBox), `/Rotate` dinormalisasi 0/90/180/270, ukuran tampil setelah rotasi, atribut yang diwarisi dari node `/Pages` (dengan batas siklus), outline datar (level, judul, halaman), status terenkripsi, versi, title/author, ada form/annotation.
+- `ranges.rs`: parser SPEC 1.2 lengkap (`n`, `a-b`, `a-`, `a-end`, `-b`, `end`, `end-N`, `odd`, `even`, `b-a` terbalik + peringatan; pemisah koma/baris baru; en/em dash diterima). Error spesifik dengan token + offset UTF-16: `Empty`, `PageZero`, `OutOfBounds{page,total}`, `EndOffsetTooLarge`, `UnknownToken`, `MissingBound`, `NoMatchingPages`.
+- `naming.rs`: `parse_lines` (baris, `nama | range`, TAB, CRLF), `resolve_names` (placeholder `{original} {n} {n:03} {start} {end} {pages} {date} {bookmark}`, pola default `{original}_part{n:02}`, `.pdf` tidak digandakan, sanitasi karakter ilegal/kontrol, nama reserved Windows termasuk `CON.x`, batas 200 karakter termasuk ekstensi, trailing dot/space, duplikat case-insensitive → ` (2)` tanpa mencuri nama yang diketik user, peringatan jumlah tidak cocok/baris tak terpakai/placeholder tak dikenal/nama kosong), `fill_from_pattern`.
+- `progress.rs`: trait `ProgressSink` (+ `check()` untuk cancel), `CancelToken` (Arc<AtomicBool>), `NoProgress`, `FnSink`.
+- Fixture deterministik: `tests/common/mod.rs` (builder lopdf) + `cargo run -p pdf-core --example gen_fixtures` → `tests/fixtures/generated/` (1 halaman, 300 halaman, campuran ukuran/orientasi/`/Rotate`/CropBox, outline 2 level, form + link annotation + metadata, atribut diwarisi, terenkripsi password kosong, terenkripsi password `secret`, xref rusak, file terpotong). Byte-identik antar-run.
+- Test: 28 unit + 13 integrasi inspect (termasuk setiap prefix file dan 200 mutasi byte acak tanpa panic) + 5 proptest parser range (512 kasus masing-masing).
+- Temuan: lopdf memulihkan fixture xref rusak (3 halaman terbaca); file terpotong → `Corrupt` ("failed parsing cross reference table").
 
 ### Fase 0 — Scaffold & design system (2026-12-19)
 
@@ -19,8 +30,8 @@
 
 ## Next
 
-1. Fase 1: fondasi `pdf-core` (inspect, ranges, naming, progress, fixture generator).
-2. Fase 2: Android spike.
+1. Fase 2: Android spike (FileGateway, `cargo check` target Android, command split bytes).
+2. Fase 3: Splitter.
 
 ---
 
@@ -104,11 +115,21 @@
 | 2026-12-19 | SvelteKit 3: konfigurasi di `sveltekit({...})` dalam `vite.config.ts` (tanpa `svelte.config.js`), alias `#lib/*` lewat `package.json#imports` dengan ekstensi eksplisit (`#lib/ui/index.ts`) | Kit 3 menolak `svelte.config.js` dan menandai `$lib` deprecated. |
 | 2026-12-19 | Playwright 1.66.1 (Apache-2.0, devDependency Node) untuk uji UI, bukan versi Python dari skill | Python Playwright tidak terpasang; versi Node bisa dikunci di lockfile. |
 | 2026-12-19 | Ikon iOS dari `tauri icon` dihapus | iOS bukan target. |
+| 2026-12-19 | lopdf dengan `default-features = false, features = ["rayon"]` | Fitur default `chrono-clock` tidak dibutuhkan; rayon mempercepat parsing objek. |
+| 2026-12-19 | `chrono` tidak dipakai; `{date}` diisi pemanggil lewat `NamingContext.date` | `pdf-core` tetap deterministik dan bebas jam sistem; frontend/Tauri tahu tanggal lokal user. |
+| 2026-12-19 | Pesan error di Rust berbahasa Inggris, tapi semua error/peringatan diserialisasi terstruktur (`kind` + field) | i18n (G8) dikerjakan di frontend dari `kind`, bukan dengan menerjemahkan string. |
+| 2026-12-19 | `end-N` selalu berarti "N halaman sebelum terakhir" (greedy), juga di `end-2-end` dan `5-end-1` | Menghindari ambiguitas `end-3` (offset vs range terbalik); sesuai contoh SPEC. |
+| 2026-12-19 | Placeholder angka menerima `{n:03}` dan `{n:3}` (keduanya zero-pad); `{date:03}` atau format lain → placeholder tak dikenal, dibiarkan sebagai teks + peringatan | Toleran terhadap salah ketik tanpa diam-diam mengubah makna. |
+| 2026-12-19 | Pemisah nama/range = `\|` atau TAB **pertama** di baris | `\|` tidak valid di nama file, jadi tidak ada kehilangan informasi. |
+| 2026-12-19 | Fixture untuk test integrasi ada di `tests/common/mod.rs` (dipakai ulang oleh example lewat `#[path]`) | Tanpa feature flag atau self dev-dependency, sehingga `cargo test -p pdf-core` menjalankan semuanya. |
 | 2026-12-19 | JPEG encoder: pakai encoder bawaan crate `image` (pure Rust, MIT/Apache) dan **tidak** menambah `jpeg-encoder` | `jpeg-encoder` 0.7.1 berlisensi `(MIT OR Apache-2.0) AND IJG`; IJG di luar daftar lisensi yang diizinkan secara eksplisit. Lihat Open Questions. |
 
 ## Open Questions
 
 1. `jpeg-encoder` (disebut di CLAUDE.md) berlisensi IJG tambahan. Keputusan aman: tidak dipakai, ganti encoder `image`. Jika kualitas/ukuran JPEG `image` buruk, perlu persetujuan untuk IJG.
+
+2. SPEC 1.2 bilang "spasi diabaikan". Diimplementasikan sebagai: spasi di sekitar token diabaikan (`1 - 3` = `1-3`), tapi `1 3` adalah **error**, bukan halaman 13. Alasan: menggabungkan angka diam-diam bisa menghasilkan split yang salah.
+3. "Range kosong" di SPEC ditafsirkan dua kali: input tanpa item sama sekali (`Empty`) dan item valid yang tidak memilih halaman apa pun, mis. `even` di PDF 1 halaman (`NoMatchingPages`). Keduanya error.
 
 ## Known Issues
 
