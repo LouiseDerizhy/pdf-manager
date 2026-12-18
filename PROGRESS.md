@@ -2,9 +2,23 @@
 
 ## Current Phase
 
-**Fase 5 — Reader** (berikutnya). Fase 4 selesai termasuk P1 (M6–M8).
+**Fase 6 — Compress** (berikutnya). Fase 5 (Reader, P0 + mode malam) selesai.
 
 ## Done
+
+### Fase 5 — Reader (2026-12-19)
+
+- **Streaming**: PDF tidak pernah dibaca utuh ke frontend. File ≤ 2 MB dibaca sekali; yang lebih besar dimuat PDF.js lewat `PDFDataRangeTransport` (chunk 256 KB, `disableAutoFetch`) yang meminta byte range ke command Rust `open_reader` / `read_range` / `close_reader` (`src-tauri/src/reader.rs`: handle file terbuka, maks 32, range maks 16 MB). Desktop membuka path, Android membuka content URI lewat `open_file_readable`. `FileGateway.readBytes` diganti `openRange()`, command `read_file` dihapus. E2E: membuka PDF 4,1 MB / 200 halaman hanya membaca ~0,96 MB dalam 16 range.
+- **Viewer** (`features/reader/viewer.ts`): `PDFViewer` + `EventBus` + `PDFLinkService` + `PDFFindController` dari `pdfjs-dist/web/pdf_viewer.mjs`. R1 virtualisasi (hanya halaman dekat viewport yang punya canvas), R5 text layer, link internal jalan, link eksternal **tidak dibuka**. R2 zoom: Auto / Fit width / Fit page / 50–400 %, tombol, Ctrl+=/−/0, Ctrl+roda dan pinch trackpad di titik pointer (`updateScale` + origin), pinch dua jari di layar sentuh; zoom bernama dihitung ulang saat container berubah ukuran (ResizeObserver). R6 tata letak: kontinu, satu halaman, dua halaman, dua halaman dengan cover sendiri.
+- R3 sidebar: thumbnail lazy (IntersectionObserver, antrean loader yang sama dengan Splitter) dengan halaman aktif ditandai, dan daftar isi (outline) sebagai tree ARIA dengan nomor halaman, lipat/buka, entri yang sedang dibaca ditebalkan. Di layar sempit sidebar menjadi overlay.
+- R4 cari: Ctrl+F, Enter/Shift+Enter/F3/Ctrl+Shift+G, "3 of 12" / "No matches", highlight abu-abu dari token (bukan warna PDF.js).
+- R7: recent files (maks 20) + halaman terakhir, pengaturan reader (tata letak, zoom, sidebar, mode malam) disimpan lewat `tauri-plugin-store` di balik command `prefs_get` / `prefs_set` (`src-tauri/src/prefs.rs`, kunci di-whitelist, maks 512 KB). Folder output terakhir Split/Merge dipindah dari localStorage ke store (migrasi otomatis). Daftar recent menampilkan posisi baca ("Page 12 of 300") dan garis progres; file yang hilang → pesan jelas + "Remove from recent".
+- R8 (P1, sebagian): mode malam memakai `pageColors` PDF.js dari token `--night-paper` / `--night-ink` (teks dan vektor diinversi, gambar tetap); viewer dibangun ulang dan posisi dipertahankan.
+- R10 shortcut (`keys.ts`, diuji): ←/→, PgUp/PgDn, Home/End, Ctrl+F, Ctrl+G (fokus ke kotak halaman), Ctrl+zoom, Esc.
+- Password: `PasswordException` → form password, "That password is not correct." jika salah.
+- Perbaikan loader: antrean thumbnail tidak lagi membuka ulang dokumen yang sudah ditutup (sebelumnya membocorkan dokumen dan bisa "membuka" file yang sudah dihapus).
+- CSS PDF.js dibungkus `@scope (.pdfjs-host)` (dibuat oleh `scripts/copy-pdfjs-assets.mjs`, di-gitignore), karena `pdf_viewer.css` asli menata `.sidebar`, `.dialog`, `.spread` dan `:root { color-scheme }` secara global dan merusak navigasi app.
+- Test: `keys.test.ts`, `outline.test.ts`, `state.test.ts` (vitest 42 hijau). E2E desktop `tests/e2e/desktop-read.mjs` (17 cek: range loading, virtualisasi, text layer, keyboard, cari, zoom tombol/Ctrl+roda, 4 tata letak, mode malam, lompat via thumbnail, outline, resume dari recent, password, file hilang, recent bertahan setelah reload, tanpa error halaman). Tampilan dicek Light, Dark, sempit (400 px) + overlay sidebar. `cargo check --target aarch64-linux-android` hijau.
 
 ### Fase 4 — Merger (2026-12-19)
 
@@ -77,8 +91,9 @@
 
 ## Next
 
-1. Fase 5: Reader (SPEC 3 tanpa mode buku): PDF.js + worker lokal, virtualisasi, zoom, sidebar thumbnail/outline, cari, text layer, mode tampilan, recent files + posisi terakhir (`tauri-plugin-store`, sekaligus pindahkan folder output terakhir dari localStorage), shortcut, streaming via range request.
-2. Fase 6: Compress.
+1. Fase 6: Compress (SPEC 4): lossless dulu, lalu downsample + JPEG; aturan tidak pernah membesar; laporan per file.
+2. Fase 7: Mode Buku.
+3. Sisa P1 Reader untuk Fase 8: fullscreen/presentasi (R8), bookmark pribadi + catatan (R9), tab (R11), aksi cepat Split/Merge/Compress dari Reader (R13); uji Reader di emulator Android.
 
 ---
 
@@ -190,6 +205,12 @@
 | 2026-12-19 | Merge mengeksekusi rencana yang dikirim balik oleh UI (`MergePlan` bisa di-deserialize), bukan menghitung ulang | "Rencana dulu, eksekusi kemudian": yang dijalankan persis yang dipratinjau; nomor halaman tetap divalidasi saat ekstraksi. |
 | 2026-12-19 | Urutan ulang daftar file memakai pointer events, bukan HTML5 drag & drop | Di Windows, HTML5 DnD mati selama `dragDropEnabled` (dibutuhkan untuk drop file dari OS); pointer events juga bekerja untuk sentuh di Android. |
 | 2026-12-19 | `hayro` hanya sebagai dev-dependency untuk test visual | Renderer PDF pure Rust dengan lisensi yang diizinkan; tidak masuk ke aplikasi. |
+| 2026-12-19 | Lisensi Zlib dan Unicode-3.0 diizinkan selain MIT/Apache-2.0/BSD/MPL-2.0 | Dikonfirmasi user. Dipakai transitif oleh Tauri (`foldhash`, `yoke`, `zerofrom`) dan dev-only `zlib-rs`. |
+| 2026-12-19 | Reader streaming lewat command `open_reader`/`read_range` (byte range) + `PDFDataRangeTransport`, bukan custom protocol URI | Satu jalur untuk path desktop dan content URI Android, tanpa membuka scope protokol/asset ke filesystem; handle dibatasi 32, range 16 MB. |
+| 2026-12-19 | Preferensi lewat command Rust sendiri (`prefs_get`/`prefs_set`) di atas `tauri-plugin-store`, bukan izin plugin store di webview | Capability webview tetap `core:default`; kunci di-whitelist dan ukuran dibatasi. |
+| 2026-12-19 | Link eksternal di PDF tidak dibuka (`externalLinkEnabled = false`) | Aplikasi offline mutlak; tidak ada navigasi ke web dari dokumen. |
+| 2026-12-19 | CSS viewer PDF.js dipakai dalam `@scope (.pdfjs-host)` hasil generate, bukan diimpor langsung | CSS asli menata nama global (`.sidebar`, `.dialog`, `:root`) dan merusak UI app. `@scope` butuh Chromium 118+ (WebView2 dan Android System WebView saat ini memenuhi). |
+| 2026-12-19 | Mode malam: `pageColors` PDF.js dari token, gambar tidak diinversi; thumbnail tetap kertas putih | Menginversi foto membuatnya tidak terbaca; `pageColors` hanya mengubah teks dan grafik vektor. |
 
 ## Open Questions
 
@@ -201,7 +222,7 @@
 4. Ambang peringatan ukuran file di Android: SPEC menyebut 200 MB; estimasi puncak memori 3–5× ukuran file. Usulan: peringatan di 100 MB, tolak dengan pesan jelas di atas ~400 MB. Perlu keputusan setelah diukur di perangkat nyata.
 5. Identifier `app.pdfmanager.desktop` mengandung kata "desktop" padahal juga dipakai Android. Ganti (mis. `app.pdfmanager`) **sebelum** rilis pertama jika diinginkan.
 
-6. Lisensi transitif di luar daftar eksplisit CLAUDE.md, semuanya permisif dan bukan copyleft: `foldhash` (Zlib, via tauri-utils), `yoke`/`zerofrom` (Unicode-3.0, via `url` di Tauri), dan `zlib-rs` (Zlib, hanya dev via `hayro`). Yang tiga pertama datang dari Tauri sendiri dan tidak bisa dihindari. Keputusan aman: diterima karena permisif; mohon konfirmasi bahwa Zlib/Unicode-3.0 boleh.
+6. ~~Lisensi Zlib / Unicode-3.0~~: **dijawab user 2026-12-19: boleh.** Lihat Decisions.
 
 ## Known Issues
 

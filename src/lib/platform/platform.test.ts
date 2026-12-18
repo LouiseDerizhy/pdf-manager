@@ -38,3 +38,26 @@ describe('errorMessage', () => {
 		expect(errorMessage(42)).toBeTruthy();
 	});
 });
+
+describe('recent files', async () => {
+	const { withRecent, MAX_RECENT } = await import('../prefs.svelte.ts');
+	const entry = (path: string, openedAt = 0) => ({
+		file: { kind: 'path' as const, path },
+		name: path,
+		size: 1,
+		openedAt,
+		page: 1,
+		pageCount: 1
+	});
+	it('puts the latest first without duplicates', () => {
+		const list = withRecent([entry('a'), entry('b')], entry('b', 5));
+		expect(list.map((r) => r.name)).toEqual(['b', 'a']);
+		expect(list[0]?.openedAt).toBe(5);
+	});
+	it('is capped', () => {
+		let list: ReturnType<typeof withRecent> = [];
+		for (let i = 0; i < MAX_RECENT + 5; i++) list = withRecent(list, entry(String(i)));
+		expect(list.length).toBe(MAX_RECENT);
+		expect(list[0]?.name).toBe(String(MAX_RECENT + 4));
+	});
+});

@@ -17,8 +17,8 @@ export interface FileGateway {
 	pickPdfs(multiple: boolean): Promise<PickedFile[]>;
 	pickOutputDir(): Promise<DirRef | null>;
 	defaultOutputDir(file: FileRef): Promise<DirRef | null>;
-	/** Whole file as bytes, for PDF.js rendering. */
-	readBytes(file: FileRef): Promise<ArrayBuffer>;
+	/** Random access to a file, for PDF.js range loading (never the whole file at once). */
+	openRange(file: FileRef): Promise<RangeSource>;
 	reveal(file: FileRef): Promise<void>;
 	/**
 	 * Listen for files dropped onto the window. Returns an unsubscribe function.
@@ -30,6 +30,14 @@ export interface FileGateway {
 	): Promise<() => void>;
 	/** Files dropped through HTML5 drag & drop (browser only; Tauri gives paths instead). */
 	adoptDroppedFiles(files: File[]): PickedFile[];
+}
+
+/** Byte-range reader over one file. */
+export interface RangeSource {
+	readonly length: number;
+	/** Bytes `[start, end)`. */
+	read(start: number, end: number): Promise<Uint8Array>;
+	close(): void;
 }
 
 /** Human label for where a folder is, e.g. the last path segment. */

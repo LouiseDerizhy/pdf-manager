@@ -1,6 +1,6 @@
 import * as cmd from '#lib/ipc/commands.ts';
 import type { FileRef, PickedFile } from '#lib/ipc/types.ts';
-import type { FileGateway, PlatformKind } from './FileGateway.ts';
+import type { FileGateway, PlatformKind, RangeSource } from './FileGateway.ts';
 
 /** Gateway for the Tauri app. Desktop and Android share the same Rust commands. */
 export function createTauriGateway(kind: Exclude<PlatformKind, 'browser'>): FileGateway {
@@ -11,7 +11,7 @@ export function createTauriGateway(kind: Exclude<PlatformKind, 'browser'>): File
 		pickPdfs: (multiple) => cmd.pickPdfs(multiple),
 		pickOutputDir: () => cmd.pickOutputDir(),
 		defaultOutputDir: (file: FileRef) => cmd.defaultOutputDir(file),
-		readBytes: (file: FileRef) => cmd.readFile(file),
+		openRange: (file: FileRef) => openTauriRange(file),
 		reveal: (file: FileRef) => cmd.revealFile(file),
 		async onDrop(onFiles, onHover) {
 			if (kind !== 'desktop') return () => {};
@@ -28,5 +28,23 @@ export function createTauriGateway(kind: Exclude<PlatformKind, 'browser'>): File
 			});
 		},
 		adoptDroppedFiles: () => []
+	};
+}
+
+/** Range reads through the Rust `open_reader` / `read_range` commands. */
+async function openTauriRange(file: FileRef): Promise<RangeSource> {
+	let opened = await cmd.openReader(file);
+	return {
+		length: opened.length,
+		async read(start, end) {
+			try {
+				return new Uint8Array(await cmd.readRange(opened.handle, start, end));
+			} catch {
+				// The handle may have been evicted (many files open): reopen once and retry.
+				opened = await cmd.openReader(file);
+				return new Uint8Array(await cmd.readRange(opened.handle, start, end));
+			}
+		},
+		close: () => void cmd.closeReader(opened.handle).catch(() => {})
 	};
 }

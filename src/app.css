@@ -19,6 +19,15 @@
 	--sheet: #ffffff;
 	/* Rendered PDF pages are paper: always white, in both themes. */
 	--paper: #ffffff;
+	/* Reader: page surround, search hits (grey only), night-mode page colours. */
+	--desk: #e4e4e4;
+	--find-hit: rgb(0 0 0 / 0.22);
+	--find-current: rgb(0 0 0 / 0.55);
+	--select: rgb(0 0 0 / 0.2);
+	--night-paper: #000000;
+	--night-ink: #e6e6e6;
+	--night-find-hit: rgb(255 255 255 / 0.3);
+	--night-find-current: rgb(255 255 255 / 0.6);
 
 	--font-sans: 'Archivo Variable', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
@@ -75,6 +84,7 @@
 		--surface-2: #222222;
 		--overlay: rgb(0 0 0 / 0.7);
 		--sheet: #0c0c0c;
+		--desk: #1a1a1a;
 		color-scheme: dark;
 	}
 }
@@ -90,6 +100,7 @@
 	--surface-2: #222222;
 	--overlay: rgb(0 0 0 / 0.7);
 	--sheet: #0c0c0c;
+	--desk: #1a1a1a;
 	color-scheme: dark;
 }
 

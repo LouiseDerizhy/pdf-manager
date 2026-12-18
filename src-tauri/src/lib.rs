@@ -5,10 +5,12 @@ mod commands;
 mod error;
 mod files;
 mod jobs;
+mod prefs;
+mod reader;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_store::Builder::new().build());
 
     #[cfg(desktop)]
     let builder = builder
@@ -20,12 +22,12 @@ pub fn run() {
 
     builder
         .manage(jobs::Jobs::default())
+        .manage(reader::Readers::default())
         .invoke_handler(tauri::generate_handler![
             commands::pick_pdfs,
             commands::describe_paths,
             commands::pick_output_dir,
             commands::default_output_dir,
-            commands::read_file,
             commands::inspect_file,
             commands::size_groups,
             commands::preview_merge,
@@ -36,6 +38,11 @@ pub fn run() {
             commands::fill_names,
             commands::cancel_job,
             commands::reveal_file,
+            reader::open_reader,
+            reader::read_range,
+            reader::close_reader,
+            prefs::prefs_get,
+            prefs::prefs_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PDF Manager");

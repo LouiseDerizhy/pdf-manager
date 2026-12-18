@@ -24,6 +24,15 @@ impl AppError {
     }
 }
 
+impl AppError {
+    /// An I/O error without a path to show (handles, content URIs).
+    pub fn io_msg(action: &str, e: impl std::fmt::Display) -> Self {
+        AppError::Io {
+            message: format!("Could not {action}: {e}."),
+        }
+    }
+}
+
 impl From<pdf_core::PdfError> for AppError {
     fn from(e: pdf_core::PdfError) -> Self {
         AppError::Pdf(e)

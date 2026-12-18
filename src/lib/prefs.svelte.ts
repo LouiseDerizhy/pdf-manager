@@ -1,0 +1,155 @@
+// Local preferences: recent files with their reading position, last output folders
+// and Reader view settings. Stored with tauri-plugin-store (Rust side, `prefs.json`
+// in the app data folder); the browser build falls back to localStorage.
+import * as cmd from '#lib/ipc/commands.ts';
+import type { DirRef, FileRef } from '#lib/ipc/types.ts';
+import { detectPlatform } from '#lib/platform/index.ts';
+
+export interface RecentFile {
+	file: FileRef;
+	name: string;
+	size: number;
+	/** ms since epoch */
+	openedAt: number;
+	page: number;
+	pageCount: number;
+}
+
+export type ScrollKind = 'continuous' | 'single';
+export type SpreadKind = 'none' | 'spread' | 'cover';
+export type SidebarKind = 'thumbs' | 'outline' | null;
+
+export interface ReaderPrefs {
+	scroll: ScrollKind;
+	spread: SpreadKind;
+	sidebar: SidebarKind;
+	/** PDF.js scale value: 'page-width', 'page-fit', 'auto' or a number as text. */
+	zoom: string;
+	night: boolean;
+}
+
+export interface Prefs {
+	recent: RecentFile[];
+	outputDirs: Record<string, DirRef>;
+	reader: ReaderPrefs;
+}
+
+export const MAX_RECENT = 20;
+
+export const defaultPrefs = (): Prefs => ({
+	recent: [],
+	outputDirs: {},
+	reader: { scroll: 'continuous', spread: 'none', sidebar: 'thumbs', zoom: 'auto', night: false }
+});
+
+const LS_KEY = 'pdfm.prefs';
+const LEGACY_OUT = 'pdfm.outdir.';
+
+const sameFile = (a: FileRef, b: FileRef) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Recent list with `entry` first, without duplicates, capped. Pure. */
+export function withRecent(list: RecentFile[], entry: RecentFile): RecentFile[] {
+	return [entry, ...list.filter((r) => !sameFile(r.file, entry.file))].slice(0, MAX_RECENT);
+}
+
+class PrefsStore {
+	data = $state<Prefs>(defaultPrefs());
+	#loaded: Promise<void> | null = null;
+	#timers = new Map<keyof Prefs, ReturnType<typeof setTimeout>>();
+	readonly #tauri = detectPlatform() !== 'browser';
+
+	/** Load once; later calls return the same promise. */
+	load(): Promise<void> {
+		this.#loaded ??= this.#read();
+		return this.#loaded;
+	}
+
+	async #read() {
+		let raw: Partial<Prefs>;
+		try {
+			raw = this.#tauri
+				? ((await cmd.prefsGet()) as Partial<Prefs>)
+				: (JSON.parse(localStorage.getItem(LS_KEY) ?? '{}') as Partial<Prefs>);
+		} catch {
+			raw = {};
+		}
+		const d = defaultPrefs();
+		this.data = {
+			recent: Array.isArray(raw.recent) ? raw.recent : d.recent,
+			outputDirs: raw.outputDirs && typeof raw.outputDirs === 'object' ? raw.outputDirs : {},
+			reader: { ...d.reader, ...(raw.reader ?? {}) }
+		};
+		this.#migrateLegacy();
+	}
+
+	/** Output folders saved by earlier versions in localStorage. */
+	#migrateLegacy() {
+		try {
+			const found: Record<string, DirRef> = {};
+			for (let i = 0; i < localStorage.length; i++) {
+				const k = localStorage.key(i);
+				if (k?.startsWith(LEGACY_OUT))
+					found[k.slice(LEGACY_OUT.length)] = JSON.parse(localStorage.getItem(k)!);
+			}
+			const keys = Object.keys(found);
+			if (!keys.length) return;
+			this.set('outputDirs', { ...found, ...this.data.outputDirs });
+			for (const k of keys) localStorage.removeItem(LEGACY_OUT + k);
+		} catch {
+			// Nothing to migrate.
+		}
+	}
+
+	set<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+		this.data[key] = value;
+		clearTimeout(this.#timers.get(key));
+		this.#timers.set(
+			key,
+			setTimeout(() => void this.#write(key), 300)
+		);
+	}
+
+	async #write(key: keyof Prefs) {
+		const value = $state.snapshot(this.data[key]);
+		try {
+			if (this.#tauri) await cmd.prefsSet(key, value);
+			else localStorage.setItem(LS_KEY, JSON.stringify($state.snapshot(this.data)));
+		} catch (e) {
+			console.warn('Could not save settings', e);
+		}
+	}
+
+	// ---- helpers --------------------------------------------------------------
+
+	outputDir(feature: string): DirRef | null {
+		return this.data.outputDirs[feature] ?? null;
+	}
+
+	setOutputDir(feature: string, dir: DirRef | null) {
+		const next = { ...this.data.outputDirs };
+		if (dir) next[feature] = dir;
+		else delete next[feature];
+		this.set('outputDirs', next);
+	}
+
+	recentFor(file: FileRef): RecentFile | undefined {
+		return this.data.recent.find((r) => sameFile(r.file, file));
+	}
+
+	touchRecent(entry: RecentFile) {
+		this.set('recent', withRecent(this.data.recent, entry));
+	}
+
+	forgetRecent(file: FileRef) {
+		this.set(
+			'recent',
+			this.data.recent.filter((r) => !sameFile(r.file, file))
+		);
+	}
+
+	setReader(patch: Partial<ReaderPrefs>) {
+		this.set('reader', { ...this.data.reader, ...patch });
+	}
+}
+
+export const prefs = new PrefsStore();

@@ -3,7 +3,7 @@
 use pdf_core::extract::ExtractOptions;
 use pdf_core::{FnSink, PdfInfo, Progress};
 use serde::{Deserialize, Serialize};
-use tauri::ipc::{Channel, Response};
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::error::AppError;
@@ -101,12 +101,6 @@ fn pick_dir_desktop<R: Runtime>(_: &AppHandle<R>) -> CmdResult<Option<DirRef>> {
 #[tauri::command]
 pub fn default_output_dir(file: FileRef) -> Option<DirRef> {
     files::parent_dir(&file)
-}
-
-/// Raw bytes of a file, for PDF.js rendering. Sent as a binary IPC response (no JSON).
-#[tauri::command]
-pub async fn read_file<R: Runtime>(app: AppHandle<R>, file: FileRef) -> CmdResult<Response> {
-    blocking(move || files::read_bytes(&app, &file).map(Response::new)).await
 }
 
 #[tauri::command]

@@ -92,6 +92,19 @@ pub fn read_bytes<R: tauri::Runtime>(
     }
 }
 
+/// Open a file for random access (Reader range requests).
+pub fn open_readable<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    file: &FileRef,
+) -> Result<std::fs::File, AppError> {
+    match file {
+        FileRef::Path { path } => {
+            std::fs::File::open(path).map_err(|e| AppError::io("open", path, e))
+        }
+        FileRef::Uri { .. } => android::open_readable(app, file),
+    }
+}
+
 /// Default output folder: the folder of the source file (desktop only).
 pub fn parent_dir(file: &FileRef) -> Option<DirRef> {
     match file {
@@ -328,6 +341,16 @@ mod android {
             .map_err(|e| err("read the file", e))
     }
 
+    pub fn open_readable<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        f: &FileRef,
+    ) -> Result<std::fs::File, AppError> {
+        let uri = to_fs_uri(f).ok_or_else(|| err("open the file", "not a content URI"))?;
+        app.android_fs()
+            .open_file_readable(&uri)
+            .map_err(|e| err("open the file", e))
+    }
+
     pub fn write<R: tauri::Runtime>(
         app: &tauri::AppHandle<R>,
         dir: &DirRef,
@@ -375,6 +398,8 @@ mod android {
         Ok(uris
             .into_iter()
             .map(|u| {
+                // Keep read access after a restart so the Reader's recent list can reopen it.
+                let _ = picker.persist_uri_permission(&u);
                 let modified = match fs.get_metadata(&u) {
                     Ok(tauri_plugin_android_fs::Entry::File { last_modified, .. }) => {
                         super::epoch_ms(last_modified)
@@ -420,6 +445,12 @@ mod android {
         _: &tauri::AppHandle<R>,
         _: &FileRef,
     ) -> Result<Vec<u8>, AppError> {
+        Err(unsupported())
+    }
+    pub fn open_readable<R: tauri::Runtime>(
+        _: &tauri::AppHandle<R>,
+        _: &FileRef,
+    ) -> Result<std::fs::File, AppError> {
         Err(unsupported())
     }
     pub fn write<R: tauri::Runtime>(

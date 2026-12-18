@@ -13,7 +13,7 @@ export function createBrowserGateway(): FileGateway {
 		list.map((f) => {
 			const id = `mem-${next++}`;
 			files.set(id, f);
-			return { file: { kind: 'memory', id }, name: f.name, size: f.size };
+			return { file: { kind: 'memory', id }, name: f.name, size: f.size, modified: f.lastModified };
 		});
 
 	const pick = (multiple: boolean) =>
@@ -34,11 +34,16 @@ export function createBrowserGateway(): FileGateway {
 		pickPdfs: pick,
 		pickOutputDir: async () => ({ kind: 'memory', id: 'downloads' }),
 		defaultOutputDir: async () => ({ kind: 'memory', id: 'downloads' }),
-		async readBytes(file: FileRef) {
+		async openRange(file: FileRef) {
 			if (file.kind !== 'memory') throw { message: 'Only in-memory files exist in the browser.' };
 			const f = files.get(file.id);
 			if (!f) throw { message: 'The file is no longer available. Choose it again.' };
-			return f.arrayBuffer();
+			return {
+				length: f.size,
+				read: async (start: number, end: number) =>
+					new Uint8Array(await f.slice(start, end).arrayBuffer()),
+				close: () => {}
+			};
 		},
 		reveal: async () => {},
 		onDrop: async () => () => {},

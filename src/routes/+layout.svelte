@@ -9,6 +9,7 @@
 	import { Moon, Sun } from '@lucide/svelte';
 	import { onMount, type Snippet } from 'svelte';
 	import { NAV, SETTINGS_NAV } from '#lib/nav.ts';
+	import { prefs } from '#lib/prefs.svelte.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import { IconButton, Toast } from '#lib/ui/index.ts';
 
@@ -19,6 +20,7 @@
 	let resolved = $state<'light' | 'dark'>('light');
 
 	onMount(() => {
+		void prefs.load();
 		theme.apply();
 		resolved = theme.resolved();
 		const mq = matchMedia('(prefers-color-scheme: dark)');

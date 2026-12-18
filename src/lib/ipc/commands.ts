@@ -25,7 +25,13 @@ export const describePaths = (paths: string[]) => invoke<PickedFile[]>('describe
 export const pickOutputDir = () => invoke<DirRef | null>('pick_output_dir');
 export const defaultOutputDir = (file: FileRef) =>
 	invoke<DirRef | null>('default_output_dir', { file });
-export const readFile = (file: FileRef) => invoke<ArrayBuffer>('read_file', { file });
+export const openReader = (file: FileRef) =>
+	invoke<{ handle: number; length: number }>('open_reader', { file });
+export const readRange = (handle: number, start: number, end: number) =>
+	invoke<ArrayBuffer>('read_range', { handle, start, end });
+export const closeReader = (handle: number) => invoke<void>('close_reader', { handle });
+export const prefsGet = () => invoke<Record<string, unknown>>('prefs_get');
+export const prefsSet = (key: string, value: unknown) => invoke<void>('prefs_set', { key, value });
 export const inspectFile = (file: FileRef, password?: string | null) =>
 	invoke<PdfInfo>('inspect_file', { file, password: password ?? null });
 export const previewNames = (text: string, outputs: OutputInfo[], ctx: NamingContext) =>

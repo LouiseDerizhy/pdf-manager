@@ -19,6 +19,7 @@ pdf-core = { path = "../crates/pdf-core" }
 tauri = { version = "2.13.1", features = [] }
 serde.workspace = true
 serde_json.workspace = true
+tauri-plugin-store = "2.5.1"
 
 # File dialogs and "Open folder" exist only on desktop; Android uses android-fs.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
