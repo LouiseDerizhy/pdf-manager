@@ -12,6 +12,8 @@ export interface PickedFile {
 	file: FileRef;
 	name: string;
 	size: number;
+	/** Last modified, ms since the Unix epoch, when known. */
+	modified?: number | null;
 }
 
 export type Rect = [number, number, number, number];
@@ -123,7 +125,9 @@ export type AppError =
 			range: { error: RangeErrorKind; token: string; start: number; end: number };
 	  }
 	| { kind: 'invalidPlan'; message: string }
+	| { kind: 'inFile'; file: number; name: string; error: AppError }
 	| { kind: 'cancelled' }
+	| { kind: 'read'; detail: string }
 	| { kind: 'write'; detail: string }
 	| { kind: 'internal'; detail: string }
 	| { message: string };
@@ -177,4 +181,74 @@ export interface SplitPlan {
 	outputs: PlannedOutput[];
 	warnings: PlanWarning[];
 	totalPages: number;
+}
+
+// ---- merge ------------------------------------------------------------------
+
+export type TargetSize =
+	| { kind: 'a4' | 'letter' | 'legal' | 'a3' | 'a5' | 'firstPage' | 'largest' }
+	| { kind: 'custom'; widthMm: number; heightMm: number };
+
+export type Scaling = 'fit' | 'fill';
+export type Orientation = 'portrait' | 'landscape' | 'majority';
+
+export type PageSizeMode =
+	| { mode: 'keep' }
+	| {
+			mode: 'uniform';
+			target: TargetSize;
+			scaling: Scaling;
+			autoRotate: boolean;
+			orientation: Orientation;
+			marginMm: number;
+	  };
+
+export interface MergeFileSpec {
+	name: string;
+	ranges: string;
+	rotate: 0 | 90 | 180 | 270;
+}
+
+export interface MergeRequest {
+	files: MergeFileSpec[];
+	size: PageSizeMode;
+	blankAfterOdd: boolean;
+	fileBookmarks: boolean;
+	keepBookmarks: boolean;
+}
+
+export interface Placement {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	rotation: number;
+	clip: Rect | null;
+}
+
+export interface PlannedPage {
+	file: number | null;
+	page: number;
+	width: number;
+	height: number;
+	placement: Placement | null;
+	autoRotated: boolean;
+	extraRotate: number;
+}
+
+export interface PlannedFile {
+	name: string;
+	pageCount: number;
+	firstOutputPage: number;
+}
+
+export type MergeWarning =
+	{ kind: 'range'; file: number; warning: RangeWarning } | { kind: 'annotationsDropped' };
+
+export interface MergePlan {
+	pages: PlannedPage[];
+	files: PlannedFile[];
+	warnings: MergeWarning[];
+	fileBookmarks: boolean;
+	keepBookmarks: boolean;
 }

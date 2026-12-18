@@ -175,7 +175,7 @@ struct Node<'a> {
 /// Write an outline tree for the output. `pages[i]` (source page number) is the
 /// output page whose object id is `page_ids[i]`. Returns the `/Outlines` id, or
 /// `None` when no bookmark targets an output page.
-fn build_outline(
+pub(crate) fn build_outline(
     out: &mut Document,
     entries: &[OutlineEntry],
     pages: &[u32],

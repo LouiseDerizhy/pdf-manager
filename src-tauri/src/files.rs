@@ -33,6 +33,33 @@ pub struct PickedFile {
     pub file: FileRef,
     pub name: String,
     pub size: u64,
+    /// Last modified, in milliseconds since the Unix epoch (for "sort by date").
+    pub modified: Option<u64>,
+}
+
+/// Milliseconds since the Unix epoch.
+pub fn epoch_ms(t: std::time::SystemTime) -> Option<u64> {
+    t.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64)
+}
+
+impl PickedFile {
+    /// Describe a file on disk; `None` if it is not a readable regular file.
+    pub fn from_path(path: &std::path::Path) -> Option<Self> {
+        let meta = std::fs::metadata(path).ok()?;
+        meta.is_file().then(|| PickedFile {
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            size: meta.len(),
+            modified: meta.modified().ok().and_then(epoch_ms),
+            file: FileRef::Path {
+                path: path.to_string_lossy().into_owned(),
+            },
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -347,10 +374,19 @@ mod android {
         let fs = app.android_fs();
         Ok(uris
             .into_iter()
-            .map(|u| PickedFile {
-                name: fs.get_name_or_last_path_segment(&u),
-                size: fs.get_len(&u).unwrap_or(0),
-                file: from_fs_uri(u),
+            .map(|u| {
+                let modified = match fs.get_metadata(&u) {
+                    Ok(tauri_plugin_android_fs::Entry::File { last_modified, .. }) => {
+                        super::epoch_ms(last_modified)
+                    }
+                    _ => None,
+                };
+                PickedFile {
+                    name: fs.get_name_or_last_path_segment(&u),
+                    size: fs.get_len(&u).unwrap_or(0),
+                    modified,
+                    file: from_fs_uri(u),
+                }
             })
             .collect())
     }

@@ -7,6 +7,7 @@
 pub mod error;
 pub mod extract;
 pub mod inspect;
+pub mod merge;
 pub mod naming;
 pub mod progress;
 pub mod ranges;
@@ -15,6 +16,10 @@ pub mod split;
 
 pub use error::{PdfError, Result};
 pub use inspect::{OutlineEntry, PageInfo, PdfInfo, inspect, load_document};
+pub use merge::{
+    MergeFileSpec, MergePlan, MergeRequest, MergeWarning, Orientation, PageSizeMode, Placement,
+    PlannedFile, PlannedPage, Scaling, TargetSize, merge, preview_merge,
+};
 pub use progress::{CancelToken, FnSink, NoProgress, Progress, ProgressSink};
 pub use ranges::{RangeError, RangeErrorKind, RangeItem, RangeList, parse_ranges};
 pub use size::{SizeGroups, size_groups};

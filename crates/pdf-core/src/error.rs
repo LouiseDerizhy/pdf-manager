@@ -44,11 +44,24 @@ pub enum PdfError {
     #[error("Line {line}: {range}")]
     LineRange { line: usize, range: RangeError },
 
+    /// An error in one input of a multi-file operation (merge, batch compress).
+    #[error("{name}: {error}")]
+    InFile {
+        /// 0-based index of the file in the request.
+        file: usize,
+        name: String,
+        error: Box<PdfError>,
+    },
+
     #[error("{message}")]
     InvalidPlan { message: String },
 
     #[error("The operation was cancelled.")]
     Cancelled,
+
+    /// The caller could not supply an input's bytes (file moved, permission lost, ...).
+    #[error("Could not read the file ({detail}).")]
+    Read { detail: String },
 
     #[error("Could not write the PDF ({detail}).")]
     Write { detail: String },
@@ -59,6 +72,19 @@ pub enum PdfError {
 }
 
 impl PdfError {
+    /// Attach the file an error came from.
+    pub fn in_file(self, file: usize, name: &str) -> Self {
+        match self {
+            // Cancelling is not a property of a file.
+            PdfError::Cancelled | PdfError::InFile { .. } => self,
+            error => PdfError::InFile {
+                file,
+                name: name.to_string(),
+                error: Box::new(error),
+            },
+        }
+    }
+
     pub(crate) fn corrupt(detail: impl std::fmt::Display) -> Self {
         PdfError::Corrupt {
             detail: detail.to_string(),

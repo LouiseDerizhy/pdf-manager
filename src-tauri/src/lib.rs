@@ -28,6 +28,8 @@ pub fn run() {
             commands::read_file,
             commands::inspect_file,
             commands::size_groups,
+            commands::preview_merge,
+            commands::merge_files,
             commands::split_groups,
             commands::preview_names,
             commands::preview_split,

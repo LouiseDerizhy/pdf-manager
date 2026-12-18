@@ -12,7 +12,7 @@ pub type Rect = [f64; 4];
 /// viewers commonly fall back to Letter).
 pub const FALLBACK_MEDIA_BOX: Rect = [0.0, 0.0, 612.0, 792.0];
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageInfo {
     /// 1-based page number.

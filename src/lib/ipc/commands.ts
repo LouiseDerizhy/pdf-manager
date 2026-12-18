@@ -5,6 +5,9 @@ import type {
 	DirRef,
 	FileRef,
 	JobEvent,
+	MergePlan,
+	MergeRequest,
+	PageInfo,
 	NamingContext,
 	NamingResult,
 	OutlineEntry,
@@ -55,3 +58,22 @@ export const sizeGroups = (file: FileRef, password: string | null, maxBytes: num
 	invoke<SizeGroups>('size_groups', { file, password, maxBytes });
 export const fillNames = (pattern: string, outputs: OutputInfo[], ctx: NamingContext) =>
 	invoke<string>('fill_names', { pattern, outputs, ctx });
+
+export const previewMerge = (pages: PageInfo[][], request: MergeRequest) =>
+	invoke<MergePlan>('preview_merge', { pages, request });
+
+export interface MergeArgs {
+	inputs: FileRef[];
+	passwords: (string | null)[];
+	plan: MergePlan;
+	outputDir: DirRef;
+	fileName: string;
+	conflict?: ConflictPolicy;
+}
+
+/** Run a merge job; events as for splitGroups. */
+export function mergeFiles(args: MergeArgs, onEvent: (e: JobEvent) => void) {
+	const channel = new Channel<JobEvent>();
+	channel.onmessage = onEvent;
+	return invoke<{ written: WrittenFile[] }>('merge_files', { args, channel });
+}

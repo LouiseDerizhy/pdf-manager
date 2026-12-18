@@ -1,4 +1,10 @@
-import type { AppError, NamingWarning, PlanWarning, RangeErrorKind } from './types.ts';
+import type {
+	AppError,
+	MergeWarning,
+	NamingWarning,
+	PlanWarning,
+	RangeErrorKind
+} from './types.ts';
 
 export function rangeMessage(e: RangeErrorKind, token: string): string {
 	switch (e.kind) {
@@ -47,8 +53,12 @@ export function errorMessage(err: unknown): string {
 			return `Line ${e.line}: ${rangeMessage(e.range.error, e.range.token)}`;
 		case 'invalidPlan':
 			return e.message;
+		case 'inFile':
+			return `${e.name}: ${errorMessage(e.error)}`;
 		case 'cancelled':
 			return 'Cancelled.';
+		case 'read':
+			return `Could not read the file (${e.detail}).`;
 		case 'write':
 			return `Could not write the PDF (${e.detail}).`;
 		case 'internal':
@@ -89,5 +99,14 @@ export function planWarningMessage(w: PlanWarning): string {
 			return `Cutting after page ${w.page} does nothing: it is the last page.`;
 		case 'naming':
 			return namingWarningMessage(w);
+	}
+}
+
+export function mergeWarningMessage(w: MergeWarning, names: string[]): string {
+	switch (w.kind) {
+		case 'range':
+			return `${names[w.file] ?? `File ${w.file + 1}`}: "${w.warning.text}" runs backwards, so its pages come out in reverse order.`;
+		case 'annotationsDropped':
+			return 'With one page size, links, comments and form fields are removed: they cannot be scaled with the page.';
 	}
 }

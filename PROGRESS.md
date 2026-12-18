@@ -2,9 +2,21 @@
 
 ## Current Phase
 
-**Fase 4 — Merger** (berikutnya). Fase 3 selesai termasuk P1.
+**Fase 5 — Reader** (berikutnya). Fase 4 selesai termasuk P1 (M6–M8).
 
 ## Done
+
+### Fase 4 — Merger (2026-12-19)
+
+- `pdf-core::merge`: `preview_merge(page infos, request)` → `MergePlan` (per halaman output: file sumber, halaman, ukuran, `Placement` = kotak konten + rotasi total + clip) tanpa akses file; `merge(plan, passwords, read, sink)` mengeksekusi rencana, membaca sumber satu per satu (hanya satu PDF sumber di memori).
+- **Keep**: halaman disalin apa adanya (lewat `extract_pages` + renumber), anotasi/link dipertahankan, field form digabung ke satu `/AcroForm`.
+- **Uniform**: halaman sumber → Form XObject (`BBox` = CropBox, stream tunggal dipakai ulang tanpa dekode/encode ulang; banyak stream → didekode dengan batas 512 MB lalu dikompres) digambar dengan `cm` = translate(−crop) · rotate · scale · translate. Target A4/Letter/Legal/A3/A5/halaman pertama/terbesar/custom (mm), Fit/Fill (Fill di-clip ke kotak margin), auto-rotate (seperempat putaran berlawanan jarum jam), orientasi Portrait/Landscape/Mayoritas, margin mm. `/Rotate` dan CropBox sumber dihormati.
+- P1: bookmark per file (judul = nama file) + bookmark asli (dipetakan ulang, bersarang di bawah bookmark file); halaman kosong setelah file berhalaman ganjil (kecuali file terakhir); rotasi per file 90/180/270.
+- Error per file: `PdfError::InFile { file, name, error }` ("report.pdf: The password is incorrect."); error baru `Read`.
+- **Test visual** (`tests/merge.rs`): output dirender ke bitmap dengan `hayro` (dev-dependency, Apache-2.0 OR MIT) dan dicek: ukuran raster = ukuran target, kotak tinta = kotak konten rencana (±2 px), penanda pojok kiri-atas sumber ada di kuadran yang benar (kiri-atas, atau kiri-bawah setelah auto-rotate), Fill tidak menggambar di luar margin, rotasi file di mode Keep. Ditambah test fungsional: ukuran asli, range + rotasi per file, form/anotasi, bookmark, halaman kosong, terenkripsi, rusak, cancel, atribut warisan, 300 halaman.
+- `PickedFile.modified` (ms epoch; desktop dari metadata, Android dari `get_metadata`) untuk sort tanggal. Plugin dialog/opener dipindah ke dependency khusus desktop.
+- UI `Merger.svelte`: daftar file (thumbnail halaman 1, jumlah halaman, ukuran), urutkan ulang dengan seret (pointer events) + tombol naik/turun + panah keyboard di handle, sort cepat (A–Z, Z–A, angka berurutan/natural, terlama dulu), range halaman + rotasi per file, password per file, panel ukuran halaman, opsi bookmark/halaman kosong, **lembar kontak hasil** (`ResultSheet.svelte`: tiap halaman output dengan thumbnail sumber ditempatkan/diskalakan/diputar sesuai rencana), nama file output, folder (diingat), konflik, progress + cancel, Open folder / Open in Reader.
+- E2E desktop `tests/e2e/desktop-merge.mjs`: drop 3 file, sort nama, range salah dilaporkan di barisnya dan memblokir merge, reorder dengan keyboard, merge Keep (12 halaman) dan Uniform A4 (12 halaman, nama bentrok → `(2)`), sumber tidak berubah. Seret dengan mouse dicek terpisah. Output divalidasi dengan `examples/inspect` (ukuran/rotasi/bookmark). Tampilan dicek di layar sempit + Dark.
 
 ### Fase 3 — Splitter (2026-12-19)
 
@@ -65,8 +77,8 @@
 
 ## Next
 
-1. Fase 4: Merger (SPEC 2): merge apa adanya, normalisasi ukuran via Form XObject + `cm`, Fit/Fill, auto-rotate, margin, UI daftar drag-reorder.
-2. Fase 5: Reader.
+1. Fase 5: Reader (SPEC 3 tanpa mode buku): PDF.js + worker lokal, virtualisasi, zoom, sidebar thumbnail/outline, cari, text layer, mode tampilan, recent files + posisi terakhir (`tauri-plugin-store`, sekaligus pindahkan folder output terakhir dari localStorage), shortcut, streaming via range request.
+2. Fase 6: Compress.
 
 ---
 
@@ -100,6 +112,7 @@
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | pdf-core |
 | serde / serde_json | 1.0.230 / 1.0.157 | MIT OR Apache-2.0 | pdf-core (fitur `serde`), src-tauri |
 | proptest | 1.12.0 | MIT OR Apache-2.0 | pdf-core (dev) |
+| hayro | 0.10.0 | Apache-2.0 OR MIT | pdf-core (dev, test visual merge: render PDF → bitmap) |
 | image | 0.25.10 | MIT OR Apache-2.0 | pdf-core (Fase 6) |
 | chrono | 0.4.46 | MIT OR Apache-2.0 | pdf-core (placeholder `{date}`) |
 
@@ -170,6 +183,13 @@
 | 2026-12-19 | ESLint mengabaikan `static/pdfjs/` | File vendor hasil salin, bukan kode kita. |
 | 2026-12-19 | Split per ukuran = estimasi di Rust (`size_groups`) lalu `SplitMode::Groups`, bukan mode di `preview_split` | `preview_split` sengaja tidak membaca file (cepat, dipanggil tiap ketikan); estimasi ukuran butuh isi PDF. Ukuran nyata diverifikasi setelah tulis sesuai SPEC ("perkiraan, diverifikasi setelah tulis"). |
 | 2026-12-19 | Bookmark yang induknya dibuang dinaikkan ke leluhur terdekat yang tersisa | Lebih berguna daripada membuang seluruh cabang; tidak ada bookmark yang menunjuk halaman di luar file. |
+| 2026-12-19 | Mode Uniform membuang anotasi, link, dan field form; UI memberi tahu | Rect anotasi tidak ikut matriks `cm`, dan widget form di dalam Form XObject tidak interaktif. Mentransformasi semua jenis anotasi dengan benar di luar cakupan v1 (SPEC mengizinkan "dibuang", asal didokumentasikan). |
+| 2026-12-19 | Auto-rotate memutar konten seperempat putaran **berlawanan** jarum jam | Konvensi buku/cetak: bagian atas tabel landscape menghadap ke kiri. |
+| 2026-12-19 | Orientasi (Portrait/Landscape/Mayoritas) hanya berlaku untuk ukuran preset dan custom; "Sama dengan halaman pertama/terbesar" memakai orientasi halaman itu sendiri | Membalik orientasi halaman acuan akan mengejutkan; opsi orientasi disembunyikan untuk dua target itu. |
+| 2026-12-19 | Ukuran preset memakai nilai pasti (A4 = 595.28 × 841.89 pt), bukan dibulatkan | Sesuai ISO 216; viewer menampilkan "A4". |
+| 2026-12-19 | Merge mengeksekusi rencana yang dikirim balik oleh UI (`MergePlan` bisa di-deserialize), bukan menghitung ulang | "Rencana dulu, eksekusi kemudian": yang dijalankan persis yang dipratinjau; nomor halaman tetap divalidasi saat ekstraksi. |
+| 2026-12-19 | Urutan ulang daftar file memakai pointer events, bukan HTML5 drag & drop | Di Windows, HTML5 DnD mati selama `dragDropEnabled` (dibutuhkan untuk drop file dari OS); pointer events juga bekerja untuk sentuh di Android. |
+| 2026-12-19 | `hayro` hanya sebagai dev-dependency untuk test visual | Renderer PDF pure Rust dengan lisensi yang diizinkan; tidak masuk ke aplikasi. |
 
 ## Open Questions
 
@@ -180,6 +200,8 @@
 
 4. Ambang peringatan ukuran file di Android: SPEC menyebut 200 MB; estimasi puncak memori 3–5× ukuran file. Usulan: peringatan di 100 MB, tolak dengan pesan jelas di atas ~400 MB. Perlu keputusan setelah diukur di perangkat nyata.
 5. Identifier `app.pdfmanager.desktop` mengandung kata "desktop" padahal juga dipakai Android. Ganti (mis. `app.pdfmanager`) **sebelum** rilis pertama jika diinginkan.
+
+6. Lisensi transitif di luar daftar eksplisit CLAUDE.md, semuanya permisif dan bukan copyleft: `foldhash` (Zlib, via tauri-utils), `yoke`/`zerofrom` (Unicode-3.0, via `url` di Tauri), dan `zlib-rs` (Zlib, hanya dev via `hayro`). Yang tiga pertama datang dari Tauri sendiri dan tidak bisa dihindari. Keputusan aman: diterima karena permisif; mohon konfirmasi bahwa Zlib/Unicode-3.0 boleh.
 
 ## Known Issues
 

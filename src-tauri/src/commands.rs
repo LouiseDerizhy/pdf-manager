@@ -49,16 +49,7 @@ fn pick_pdfs_desktop<R: Runtime>(app: &AppHandle<R>, multiple: bool) -> CmdResul
     Ok(picked
         .into_iter()
         .filter_map(|fp| fp.into_path().ok())
-        .map(|p| PickedFile {
-            name: p
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            size: std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0),
-            file: FileRef::Path {
-                path: p.to_string_lossy().into_owned(),
-            },
-        })
+        .filter_map(|p| PickedFile::from_path(&p))
         .collect())
 }
 
@@ -73,17 +64,7 @@ pub async fn describe_paths(paths: Vec<String>) -> CmdResult<Vec<PickedFile>> {
     Ok(paths
         .into_iter()
         .filter(|p| p.to_lowercase().ends_with(".pdf"))
-        .filter_map(|p| {
-            let meta = std::fs::metadata(&p).ok()?;
-            meta.is_file().then(|| PickedFile {
-                name: std::path::Path::new(&p)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-                size: meta.len(),
-                file: FileRef::Path { path: p },
-            })
-        })
+        .filter_map(|p| PickedFile::from_path(std::path::Path::new(&p)))
         .collect())
 }
 
@@ -250,6 +231,82 @@ pub async fn split_groups<R: Runtime>(
             },
         )?;
         Ok(JobResult { written })
+    })
+    .await
+}
+
+/// Build a merge plan from the inputs' page information. Pure and fast.
+#[tauri::command]
+pub fn preview_merge(
+    pages: Vec<Vec<pdf_core::PageInfo>>,
+    request: pdf_core::MergeRequest,
+) -> CmdResult<pdf_core::MergePlan> {
+    Ok(pdf_core::preview_merge(&pages, &request)?)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeArgs {
+    pub inputs: Vec<FileRef>,
+    #[serde(default)]
+    pub passwords: Vec<Option<String>>,
+    /// The plan shown to the user (from `preview_merge`).
+    pub plan: pdf_core::MergePlan,
+    pub output_dir: DirRef,
+    pub file_name: String,
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+}
+
+/// Execute a merge plan into one new file. Inputs are read one at a time.
+#[tauri::command]
+pub async fn merge_files<R: Runtime>(
+    app: AppHandle<R>,
+    args: MergeArgs,
+    channel: Channel<JobEvent>,
+) -> CmdResult<JobResult> {
+    if args.inputs.len() != args.plan.files.len() {
+        return Err(pdf_core::PdfError::InvalidPlan {
+            message: "The file list changed. Preview the merge again.".into(),
+        }
+        .into());
+    }
+    blocking(move || {
+        let jobs = app.state::<Jobs>();
+        let job = jobs.start();
+        let _ = channel.send(JobEvent::Started { job_id: job.id });
+        let ch = channel.clone();
+        let sink = FnSink::new(
+            move |p: Progress| {
+                let _ = ch.send(JobEvent::Progress(p));
+            },
+            Some(job.token.clone()),
+        );
+        let bytes = pdf_core::merge(
+            &args.plan,
+            &args.passwords,
+            &mut |i| {
+                files::read_bytes(&app, &args.inputs[i]).map_err(|e| match e {
+                    crate::error::AppError::Pdf(p) => p,
+                    other => pdf_core::PdfError::Read {
+                        detail: other.to_string(),
+                    },
+                })
+            },
+            &sink,
+        )?;
+        let name = pdf_core::naming::sanitize_file_name(&args.file_name);
+        let w = files::write_output(
+            &app,
+            &args.output_dir,
+            None,
+            &name,
+            &bytes,
+            args.conflict,
+            &args.inputs,
+        )?;
+        let _ = channel.send(JobEvent::Written(w.clone()));
+        Ok(JobResult { written: vec![w] })
     })
     .await
 }
