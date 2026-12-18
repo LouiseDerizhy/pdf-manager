@@ -4,6 +4,7 @@
 //! desktop and on Android (where files arrive as content URIs).
 //! This crate must not depend on Tauri.
 
+pub mod book;
 pub mod compress;
 pub mod error;
 pub mod extract;
@@ -15,6 +16,7 @@ pub mod ranges;
 pub mod size;
 pub mod split;
 
+pub use book::{BookLayoutPlan, preview_book_layout, save_book_layout};
 pub use compress::{
     CompressAnalysis, CompressOptions, CompressReport, ImageOptions, Preset, Removed,
     SkippedImages, StripOptions, analyze, compress,

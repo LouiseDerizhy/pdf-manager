@@ -22,22 +22,26 @@ type Resolver = (dest: string | unknown[]) => Promise<number | null>;
 /** Upper bound on entries we resolve, so a pathological outline cannot stall the UI. */
 const MAX_ENTRIES = 5000;
 
+/** 1-based page a destination (named or explicit) points to, or null when broken. */
+export async function destPage(doc: PDFDocumentProxy, dest: unknown): Promise<number | null> {
+	try {
+		const explicit =
+			typeof dest === 'string' ? await doc.getDestination(dest) : (dest as unknown[] | null);
+		const target = explicit?.[0];
+		if (typeof target === 'number') return target + 1;
+		if (target && typeof target === 'object') {
+			return (await doc.getPageIndex(target as { num: number; gen: number })) + 1;
+		}
+	} catch {
+		// Broken destination.
+	}
+	return null;
+}
+
 export async function resolveOutline(doc: PDFDocumentProxy): Promise<OutlineNode[]> {
 	const raw = ((await doc.getOutline()) ?? []) as unknown as RawItem[];
-	const resolve: Resolver = async (dest) => {
-		try {
-			const explicit = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
-			const target = explicit?.[0];
-			if (typeof target === 'number') return target + 1;
-			if (target && typeof target === 'object') {
-				return (await doc.getPageIndex(target as { num: number; gen: number })) + 1;
-			}
-		} catch {
-			// Broken destination: shown, but without a page number.
-		}
-		return null;
-	};
-	return buildOutline(raw, resolve);
+	// Broken destinations are shown, but without a page number.
+	return buildOutline(raw, (dest) => destPage(doc, dest));
 }
 
 export async function buildOutline(raw: RawItem[], resolve: Resolver): Promise<OutlineNode[]> {

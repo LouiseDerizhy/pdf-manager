@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import type { PDFDocumentProxy } from 'pdfjs-dist';
 	import {
+		BookDown,
 		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
@@ -24,9 +25,19 @@
 	import { Button, Dropzone, IconButton, PageHeader, TextField, toasts } from '#lib/ui/index.ts';
 	import Recent from './Recent.svelte';
 	import Sidebar from './Sidebar.svelte';
+	import Book from './book/Book.svelte';
+	import SaveBookDialog from './book/SaveBookDialog.svelte';
 	import { readerAction } from './keys.ts';
+	import { destPage } from './outline.ts';
 	import { createViewer, type FindResult, type Viewer } from './viewer.ts';
-	import { VIEW_MODES, ZOOM_PRESETS, modeOf, zoomLabel, type ViewMode } from './state.ts';
+	import {
+		LAYOUT_OPTIONS,
+		VIEW_MODES,
+		ZOOM_PRESETS,
+		modeOf,
+		zoomLabel,
+		type ViewMode
+	} from './state.ts';
 
 	const gw = files();
 
@@ -55,7 +66,18 @@
 	const pageCount = $derived(doc?.numPages ?? 0);
 	const sidebarShown = $derived(!!doc && (narrow ? overlayOpen : rp.sidebar !== null));
 	const sidebarKind = $derived(rp.sidebar ?? 'thumbs');
-	const viewMode = $derived(modeOf(rp.scroll, rp.spread));
+	const viewMode = $derived(modeOf(rp.scroll, rp.spread, rp.book));
+	const book = $derived(rp.book);
+	let bookView = $state<ReturnType<typeof Book> | null>(null);
+	let saveBookOpen = $state(false);
+	/** Night page colours from the theme tokens (PDF.js and book view take them as values). */
+	function nightColors() {
+		const css = getComputedStyle(document.documentElement);
+		return {
+			background: css.getPropertyValue('--night-paper').trim(),
+			foreground: css.getPropertyValue('--night-ink').trim()
+		};
+	}
 
 	// ---- find -----------------------------------------------------------------
 	let findOpen = $state(false);
@@ -197,17 +219,11 @@
 		const night = rp.night;
 		if (!d || !el || !inner) return;
 		const startAt = untrack(() => page);
-		const css = getComputedStyle(document.documentElement);
 		const v = createViewer({
 			container: el,
 			viewer: inner,
 			doc: d,
-			pageColors: night
-				? {
-						background: css.getPropertyValue('--night-paper').trim(),
-						foreground: css.getPropertyValue('--night-ink').trim()
-					}
-				: null,
+			pageColors: night ? nightColors() : null,
 			events: {
 				onReady() {
 					const r = prefs.data.reader;
@@ -247,9 +263,15 @@
 
 	// ---- actions --------------------------------------------------------------
 	function go(n: number) {
-		viewer?.goTo(n);
+		if (book) bookView?.go(n);
+		else viewer?.goTo(n);
 	}
 	function step(dir: 1 | -1) {
+		if (book) {
+			if (dir > 0) bookView?.next();
+			else bookView?.prev();
+			return;
+		}
 		if (!viewer) return;
 		const p = viewer.pdf;
 		if (dir > 0) p.nextPage();
@@ -257,19 +279,46 @@
 	}
 
 	function setMode(m: ViewMode) {
+		if (m === 'book') {
+			if (findOpen) closeFind();
+			prefs.setReader({ book: true });
+			return;
+		}
 		const { scroll, spread } = VIEW_MODES.find((v) => v.value === m)!;
-		prefs.setReader({ scroll, spread });
+		// Leaving book view builds a fresh PDF.js viewer, which reads these on start.
+		prefs.setReader({ scroll, spread, book: false });
 		viewer?.setScroll(scroll as ScrollKind);
 		viewer?.setSpread(spread as SpreadKind);
 	}
 
+	/** Give the keyboard back to the pages (PDF.js scroller or the book). */
+	function focusPages() {
+		if (book) bookView?.focus();
+		else container?.focus();
+	}
+
+	/** Search needs the text layer, which book view does not have. */
+	function findFromBook() {
+		prefs.setReader({ book: false });
+		void openFind();
+	}
+
+	async function goToDest(d: unknown) {
+		if (!book) return void viewer?.goToDest(d);
+		if (!doc) return;
+		const n = await destPage(doc, d);
+		if (n) go(n);
+	}
+
 	function setZoom(value: string) {
+		if (book) return;
 		viewer?.setZoom(value);
 		// Keep the named fits; a fixed percentage is remembered as typed.
 		prefs.setReader({ zoom: value });
 	}
 
 	function zoomBy(steps: number) {
+		if (book) return;
 		viewer?.zoomBy(steps);
 		queueMicrotask(() => prefs.setReader({ zoom: String(viewer?.pdf.currentScale ?? 1) }));
 	}
@@ -295,7 +344,7 @@
 		findOpen = false;
 		found = null;
 		viewer?.clearFind();
-		container?.focus();
+		focusPages();
 	}
 
 	function findNext(previous = false) {
@@ -352,10 +401,12 @@
 				go(pageCount);
 				break;
 			case 'find':
-				void openFind();
+				if (book) findFromBook();
+				else void openFind();
 				break;
 			case 'findNext':
-				findNext(act.previous);
+				if (book) findFromBook();
+				else findNext(act.previous);
 				break;
 			case 'goto':
 				pageInput?.focus();
@@ -471,7 +522,7 @@
 						onkeydown={(e) => {
 							if (e.key === 'Enter') {
 								submitPage();
-								container?.focus();
+								focusPages();
 							}
 						}}
 						onblur={() => (pageText = String(page))}
@@ -484,13 +535,20 @@
 			</div>
 
 			<div class="group tools">
-				<IconButton label="Zoom out (Ctrl+−)" onclick={() => zoomBy(-1)}><ZoomOut /></IconButton>
-				<select class="pick zoom" aria-label="Zoom" value={scaleValue} onchange={onZoomField}>
-					{#each zoomOptions as z (z.value)}
-						<option value={z.value}>{z.label}</option>
-					{/each}
-				</select>
-				<IconButton label="Zoom in (Ctrl+=)" onclick={() => zoomBy(1)}><ZoomIn /></IconButton>
+				{#if book}
+					<!-- Book view fits the page to the window; zoom belongs to the other layouts. -->
+					<IconButton label="Save as book view…" onclick={() => (saveBookOpen = true)}>
+						<BookDown />
+					</IconButton>
+				{:else}
+					<IconButton label="Zoom out (Ctrl+−)" onclick={() => zoomBy(-1)}><ZoomOut /></IconButton>
+					<select class="pick zoom" aria-label="Zoom" value={scaleValue} onchange={onZoomField}>
+						{#each zoomOptions as z (z.value)}
+							<option value={z.value}>{z.label}</option>
+						{/each}
+					</select>
+					<IconButton label="Zoom in (Ctrl+=)" onclick={() => zoomBy(1)}><ZoomIn /></IconButton>
+				{/if}
 				<span class="sep" aria-hidden="true"></span>
 				<select
 					class="pick mode"
@@ -498,7 +556,7 @@
 					value={viewMode}
 					onchange={(e) => setMode((e.currentTarget as HTMLSelectElement).value as ViewMode)}
 				>
-					{#each VIEW_MODES as m (m.value)}
+					{#each LAYOUT_OPTIONS as m (m.value)}
 						<option value={m.value}>{m.label}</option>
 					{/each}
 				</select>
@@ -510,9 +568,9 @@
 					<Moon />
 				</IconButton>
 				<IconButton
-					label="Find in document (Ctrl+F)"
+					label={book ? 'Find in document (leaves book view)' : 'Find in document (Ctrl+F)'}
 					pressed={findOpen}
-					onclick={() => (findOpen ? closeFind() : openFind())}
+					onclick={() => (book ? findFromBook() : findOpen ? closeFind() : openFind())}
 				>
 					<Search />
 				</IconButton>
@@ -582,7 +640,7 @@
 						kind={sidebarKind}
 						onkind={(k) => prefs.setReader({ sidebar: k })}
 						ongo={(n) => fromSidebar(() => go(n))}
-						ondest={(d) => fromSidebar(() => void viewer?.goToDest(d))}
+						ondest={(d) => fromSidebar(() => void goToDest(d))}
 					/>
 				</div>
 				{#if narrow}
@@ -590,20 +648,41 @@
 					></button>
 				{/if}
 			{/if}
-			<div class="stage" use:wheelZoom>
-				<!-- PDF.js requires an absolutely positioned scroll container. -->
-				<div
-					class="scroller pdfjs-host"
-					bind:this={container}
-					tabindex="-1"
-					role="document"
-					aria-label="Pages"
-				>
-					<div class="pdfViewer" bind:this={viewerEl}></div>
+			{#if book}
+				<div class="stage">
+					<!-- Rebuilt for night pages: the colours are baked into the page images. -->
+					{#key rp.night}
+						<Book
+							bind:this={bookView}
+							{doc}
+							start={untrack(() => page)}
+							{aspect}
+							colors={rp.night ? nightColors() : null}
+							onpage={(n) => {
+								page = n;
+								pageText = String(n);
+								remember();
+							}}
+						/>
+					{/key}
 				</div>
-			</div>
+			{:else}
+				<div class="stage" use:wheelZoom>
+					<!-- PDF.js requires an absolutely positioned scroll container. -->
+					<div
+						class="scroller pdfjs-host"
+						bind:this={container}
+						tabindex="-1"
+						role="document"
+						aria-label="Pages"
+					>
+						<div class="pdfViewer" bind:this={viewerEl}></div>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</section>
+	<SaveBookDialog bind:open={saveBookOpen} file={current} password={password || null} />
 {:else}
 	<section class="start">
 		<PageHeader
@@ -943,8 +1022,7 @@
 			row-gap: var(--space-1);
 		}
 		.name,
-		.sep,
-		.mode {
+		.sep {
 			display: none;
 		}
 		.pager {

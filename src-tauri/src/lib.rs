@@ -32,6 +32,8 @@ pub fn run() {
             commands::size_groups,
             commands::analyze_compress,
             commands::compress_files,
+            commands::preview_book_layout,
+            commands::save_book_layout,
             commands::preview_merge,
             commands::merge_files,
             commands::split_groups,

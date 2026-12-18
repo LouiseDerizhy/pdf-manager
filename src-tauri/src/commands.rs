@@ -492,3 +492,53 @@ pub async fn compress_files<R: Runtime>(
     })
     .await
 }
+
+// ---- book view -----------------------------------------------------------------------
+
+/// What "Save as book view" would change in `file`. Read-only.
+#[tauri::command]
+pub async fn preview_book_layout<R: Runtime>(
+    app: AppHandle<R>,
+    file: FileRef,
+    password: Option<String>,
+) -> CmdResult<pdf_core::BookLayoutPlan> {
+    blocking(move || {
+        let bytes = files::read_bytes(&app, &file)?;
+        Ok(pdf_core::preview_book_layout(&bytes, password.as_deref())?)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookLayoutArgs {
+    pub input: FileRef,
+    pub password: Option<String>,
+    pub output_dir: DirRef,
+    pub file_name: String,
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+}
+
+/// Write a copy of the PDF that opens as a two-page spread with the cover alone.
+#[tauri::command]
+pub async fn save_book_layout<R: Runtime>(
+    app: AppHandle<R>,
+    args: BookLayoutArgs,
+) -> CmdResult<WrittenFile> {
+    blocking(move || {
+        let bytes = files::read_bytes(&app, &args.input)?;
+        let out = pdf_core::save_book_layout(&bytes, args.password.as_deref())?;
+        drop(bytes);
+        files::write_output(
+            &app,
+            &args.output_dir,
+            None,
+            &pdf_core::naming::sanitize_file_name(&args.file_name),
+            &out,
+            args.conflict,
+            std::slice::from_ref(&args.input),
+        )
+    })
+    .await
+}

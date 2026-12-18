@@ -325,3 +325,14 @@ export type CompressEvent =
 	| ({ event: 'progress' } & Progress)
 	| { event: 'done'; index: number; report: CompressReport; written: WrittenFile | null }
 	| { event: 'failed'; index: number; error: AppError };
+
+/** What "Save as book view" would change (pdf_core::BookLayoutPlan). */
+export interface BookLayoutPlan {
+	pageLayout: string | null;
+	pageMode: string | null;
+	hasOutlines: boolean;
+	already: boolean;
+	incremental: boolean;
+	encrypted: boolean;
+	pageCount: number;
+}

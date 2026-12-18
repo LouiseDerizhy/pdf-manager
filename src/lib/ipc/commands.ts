@@ -1,6 +1,7 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type {
+	BookLayoutPlan,
 	CompressAnalysis,
 	CompressEvent,
 	CompressOptions,
@@ -105,3 +106,17 @@ export function compressFiles(args: CompressArgs, onEvent: (e: CompressEvent) =>
 	channel.onmessage = onEvent;
 	return invoke<void>('compress_files', { args, channel });
 }
+
+export const previewBookLayout = (file: FileRef, password: string | null) =>
+	invoke<BookLayoutPlan>('preview_book_layout', { file, password });
+
+export interface BookLayoutArgs {
+	input: FileRef;
+	password: string | null;
+	outputDir: DirRef;
+	fileName: string;
+	conflict: ConflictPolicy;
+}
+
+export const saveBookLayout = (args: BookLayoutArgs) =>
+	invoke<WrittenFile>('save_book_layout', { args });

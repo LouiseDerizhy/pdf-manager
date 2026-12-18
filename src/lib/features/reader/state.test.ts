@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { VIEW_MODES, modeOf, openedLabel, readingPosition } from './state.ts';
+import { LAYOUT_OPTIONS, VIEW_MODES, modeOf, openedLabel, readingPosition } from './state.ts';
 
 describe('reader state', () => {
 	it('round-trips every layout through scroll + spread', () => {
 		for (const m of VIEW_MODES) expect(modeOf(m.scroll, m.spread)).toBe(m.value);
+	});
+
+	it('book view wins over the remembered scroll + spread', () => {
+		for (const m of VIEW_MODES) expect(modeOf(m.scroll, m.spread, true)).toBe('book');
+		expect(LAYOUT_OPTIONS.map((o) => o.value)).toEqual([
+			'continuous',
+			'single',
+			'spread',
+			'cover',
+			'book'
+		]);
 	});
 
 	it('describes the reading position', () => {

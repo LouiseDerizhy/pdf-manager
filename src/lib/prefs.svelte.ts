@@ -26,6 +26,8 @@ export interface ReaderPrefs {
 	/** PDF.js scale value: 'page-width', 'page-fit', 'auto' or a number as text. */
 	zoom: string;
 	night: boolean;
+	/** Book view (page turning) instead of the PDF.js layouts; scroll/spread are kept. */
+	book: boolean;
 }
 
 export interface Prefs {
@@ -39,7 +41,14 @@ export const MAX_RECENT = 20;
 export const defaultPrefs = (): Prefs => ({
 	recent: [],
 	outputDirs: {},
-	reader: { scroll: 'continuous', spread: 'none', sidebar: 'thumbs', zoom: 'auto', night: false }
+	reader: {
+		scroll: 'continuous',
+		spread: 'none',
+		sidebar: 'thumbs',
+		zoom: 'auto',
+		night: false,
+		book: false
+	}
 });
 
 const LS_KEY = 'pdfm.prefs';

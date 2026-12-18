@@ -2,9 +2,23 @@
 
 ## Current Phase
 
-**Fase 7 — Mode Buku** (berikutnya). Fase 6 (Compress, P0 + P1 kecuali "Bandingkan") selesai.
+**Fase 8 — Polish** (berikutnya). Fase 7 (Mode Buku P1: tampilan buku + simpan sebagai tampilan buku) selesai; ekspor Flipbook HTML (P2) ditunda.
 
 ## Done
+
+### Fase 7 — Mode Buku (2026-12-19)
+
+- **Tampilan buku di Reader** (layout "Book" di menu Page layout, juga di layar sempit): `src/lib/features/reader/book/`.
+  - `FlipEngine.ts`: satu-satunya file yang mengimpor `page-flip` (mode HTML, ukuran `stretch`, `autoSize` mati sehingga buku dipaskan ke lebar **dan** tinggi area). Antarmuka: `next/prev/go/resize/destroy`, `page`, `orientation`. Tipe di `page-flip.d.ts` (paket tidak membawa deklarasi).
+  - `pages.ts`: PDF.js merender halaman ke canvas sesuai ukuran tampil × devicePixelRatio (maks 3), lalu WebP blob URL. Satu render sekaligus, urutan: spread terlihat dulu lalu keluar. Halaman di luar jendela ±4 spread dilepas (`revokeObjectURL`). Ukuran dibulatkan per 160 px supaya resize kecil tidak memicu render ulang.
+  - `spreads.ts` (murni, diuji): sampul tunggal lalu pasangan [1 2][3 4]…, portrait = satu halaman; jendela render, urutan render, langkah instan, label.
+  - Balik halaman: drag sudut, klik, swipe (page-flip), panah/PageUp/PageDown/Home/End, tombol pager, kotak nomor halaman, daftar isi di sidebar (`destPage` di `outline.ts`). Portrait otomatis di bawah lebar 2 × 280 px. `prefers-reduced-motion`: tanpa animasi, bayangan, dan lipatan sudut.
+  - Mode malam: halaman dirender dengan `pageColors` dari token (buku dibangun ulang). Zoom disembunyikan di tampilan buku; Find (tombol/Ctrl+F) keluar dari tampilan buku lalu membuka pencarian, karena buku tidak punya text layer.
+  - Preferensi `reader.book` disimpan; posisi baca tetap tercatat di recent.
+- **Simpan sebagai tampilan buku**: `pdf-core::book` dengan `preview_book_layout` (rencana: layout/mode saat ini, ada bookmark?, sudah buku?, incremental?, terenkripsi?) dan `save_book_layout`. Ditulis sebagai **incremental update** (byte asli utuh, katalog baru + xref bergaya sama ditambahkan). File yang xref-nya rusak (dibangun ulang lopdf) ditulis ulang utuh. File terenkripsi tetap terenkripsi dengan password yang sama. Command Tauri `preview_book_layout` / `save_book_layout` (atomic write, kebijakan bentrok nama, input dilindungi). UI: tombol "Save as book view…" di toolbar tampilan buku → dialog berisi penjelasan, nama file (`<nama>_book.pdf`), folder, kebijakan bentrok; PDF yang sudah buku → "No copy is needed".
+- Test: `crates/pdf-core/tests/book.rs` (11: 1 halaman, outline, PageMode lama dipertahankan tanpa bookmark, sudah buku, password, password kosong tetap terenkripsi, xref stream → update xref stream, xref rusak → ditulis ulang, rotasi/form/anotasi/atribut warisan utuh, 300 halaman, input jelek). Vitest: `spreads.test.ts` (8), `save.test.ts` (4), `state.test.ts` (+1).
+- E2E desktop `tests/e2e/desktop-book.mjs`: 26/26 ok (sampul tunggal, panah/tombol/klik, hanya ≤ 18 halaman ber-gambar, lompat ke 150 melepas halaman jauh, Home/End, diingat setelah reload, daftar isi, malam, sempit = satu halaman, simpan salinan = incremental + original utuh, salinan terdeteksi "sudah buku", Ctrl+F keluar dari buku, tanpa page error). Screenshot light/dark/malam/sempit/dialog diperiksa.
+- Bug ditemukan E2E dan diperbaiki: setelah Enter di kotak nomor halaman fokus kembali ke scroller PDF.js yang tidak ada di tampilan buku, sehingga Home/End masuk ke input → `focusPages()`.
 
 ### Fase 6 — Compress (2026-12-19)
 
@@ -104,8 +118,8 @@
 
 ## Next
 
-1. Fase 7: Mode Buku (FlipEngine di atas page-flip, lazy ±4 spread, simpan `/PageLayout /TwoPageRight`).
-2. Fase 8: Polish.
+1. Fase 8: Polish.
+2. Fase 7 P2 (ditunda): ekspor Flipbook HTML. Rencana: render halaman satu per satu di frontend, kirim tiap gambar ke Rust yang menulis HTML ke file sementara secara streaming (page-flip + gambar base64 inline), lalu rename; dengan progress + batal dan peringatan ukuran/teks tidak bisa dicari. Tidak boleh menahan semua gambar di memori frontend.
 3. Sisa P1 Compress: "Bandingkan" (asli vs hasil berdampingan di Reader).
 4. Sisa P1 Reader untuk Fase 8: fullscreen/presentasi (R8), bookmark pribadi + catatan (R9), tab (R11), aksi cepat Split/Merge/Compress dari Reader (R13); uji Reader di emulator Android.
 
@@ -232,6 +246,11 @@
 | 2026-12-19 | Separation/DeviceN dilewati seperti CMYK; SMask tidak diubah | Warna spot untuk cetak; SMask boleh beresolusi berbeda dari gambarnya, kecuali `/Matte` (dilewati). |
 | 2026-12-19 | Satu folder output untuk seluruh batch (default: folder file pertama) | Sama dengan Merge; Android memang butuh satu folder pilihan user. |
 | 2026-12-19 | `analyze` mengembalikan DPI tiap gambar; UI menghitung ulang "to reduce" saat setelan berubah | Menghindari membaca/parse ulang file besar di Rust setiap kali slider/preset berubah. |
+| 2026-12-19 | page-flip 2.0.7 (MIT, tanpa dependensi, terakhir rilis 2022) hanya lewat `FlipEngine.ts`, diimpor dari `dist/js/page-flip.module.js` dengan deklarasi tipe lokal | Library tidak dirawat lagi (SPEC); adapter membuatnya bisa diganti tanpa menyentuh Reader. CSS-nya disuntik sebagai `<style>` dengan prefix `stf__` (tidak bocor); CSP sudah `style-src 'unsafe-inline'`. |
+| 2026-12-19 | Mode HTML page-flip (elemen `<img>` per halaman), bukan `loadFromImages` | `loadFromImages` memuat semua gambar sekaligus; dengan elemen sendiri gambar bisa dipasang/dilepas per jendela ±4 spread. |
+| 2026-12-19 | `/PageMode /UseOutlines` hanya ditulis jika PDF punya bookmark; jika tidak, PageMode lama dipertahankan | SPEC menyebut keduanya; panel bookmark kosong di reader lain hanya mengganggu. |
+| 2026-12-19 | "Simpan sebagai tampilan buku" = incremental update, fallback tulis ulang hanya untuk xref rusak | Perubahan sekecil mungkin: byte asli (termasuk tanda tangan digital) tetap utuh, ukuran hanya bertambah < 2 KB. |
+| 2026-12-19 | Find di tampilan buku keluar ke layout sebelumnya | Halaman buku adalah gambar; pencarian butuh text layer PDF.js. |
 
 ## Open Questions
 
@@ -246,6 +265,9 @@
 6. ~~Lisensi Zlib / Unicode-3.0~~: **dijawab user 2026-12-19: boleh.** Lihat Decisions.
 
 ## Known Issues
+
+- Mode buku: semua halaman memakai proporsi halaman 1; halaman dengan ukuran berbeda ditampilkan utuh (`object-fit: contain`) di atas kertas berproporsi halaman 1. Teks di tampilan buku tidak bisa dipilih/dicari (gambar).
+- page-flip memasang listener `resize` sendiri di `window` dan tidak dirawat lagi; bug di dalamnya harus diperbaiki dengan mengganti engine di `FlipEngine.ts`.
 
 - Compress: inline image (`BI … ID … EI`) dan gambar di dalam pola/tampilan anotasi tidak diturunkan resolusinya (hanya lossless). Gambar 16-bit dan 1-bit dibiarkan.
 - Compress: PDF terenkripsi tidak mendapat object streams (keterbatasan lopdf saat menulis file terenkripsi), jadi penghematan lossless-nya lebih kecil.
