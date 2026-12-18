@@ -10,6 +10,8 @@ description = "Pure-Rust PDF operations (split, merge, compress, inspect) for PD
 lopdf.workspace = true
 thiserror.workspace = true
 serde.workspace = true
+# JPEG decode (zune-jpeg) + encode, resampling. Pure Rust; no other formats.
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 
 [dev-dependencies]
 hayro = "0.10.0"

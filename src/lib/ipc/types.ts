@@ -252,3 +252,76 @@ export interface MergePlan {
 	fileBookmarks: boolean;
 	keepBookmarks: boolean;
 }
+
+// ---- compress (pdf-core::compress) ---------------------------------------------------
+
+export type Preset = 'lossless' | 'balanced' | 'strong' | 'custom';
+
+export interface ImageOptions {
+	targetDpi: number;
+	thresholdDpi: number;
+	quality: number;
+	grayscale: boolean;
+}
+
+export interface StripOptions {
+	metadata: boolean;
+	thumbnails: boolean;
+	attachments: boolean;
+	javascript: boolean;
+}
+
+export interface CompressOptions {
+	/** null: lossless only. */
+	images: ImageOptions | null;
+	strip: StripOptions;
+}
+
+export interface SkippedImages {
+	cmyk: number;
+	jbig2: number;
+	jpx: number;
+	fax: number;
+	indexed: number;
+	masked: number;
+	tooLarge: number;
+	unsupported: number;
+}
+
+export interface CompressAnalysis {
+	byteLen: number;
+	pageCount: number;
+	imageCount: number;
+	imageBytes: number;
+	toDownsample: number;
+	eligible: number;
+	/** Resolution of each re-encodable image with a known placement. */
+	eligibleDpi: number[];
+	skipped: SkippedImages;
+	maxDpi: number | null;
+	hasMetadata: boolean;
+	hasThumbnails: boolean;
+	hasAttachments: boolean;
+	hasJavascript: boolean;
+	encrypted: boolean;
+}
+
+export interface CompressReport {
+	before: number;
+	after: number;
+	keptOriginal: boolean;
+	imagesFound: number;
+	imagesDownsampled: number;
+	imagesRecompressed: number;
+	skipped: SkippedImages;
+	duplicatesMerged: number;
+	unusedRemoved: number;
+	removed: { metadata: boolean; thumbnails: number; attachments: number; javascript: number };
+	encrypted: boolean;
+}
+
+export type CompressEvent =
+	| { event: 'started'; jobId: number }
+	| ({ event: 'progress' } & Progress)
+	| { event: 'done'; index: number; report: CompressReport; written: WrittenFile | null }
+	| { event: 'failed'; index: number; error: AppError };

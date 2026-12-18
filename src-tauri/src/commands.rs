@@ -361,3 +361,134 @@ pub fn reveal_file<R: Runtime>(app: AppHandle<R>, file: FileRef) -> CmdResult<()
         }
     }
 }
+
+// ---- compress ------------------------------------------------------------------------
+
+/// What a PDF holds before compressing (images, resolution, extras). Read-only.
+#[tauri::command]
+pub async fn analyze_compress<R: Runtime>(
+    app: AppHandle<R>,
+    file: FileRef,
+    password: Option<String>,
+    options: pdf_core::CompressOptions,
+) -> CmdResult<pdf_core::CompressAnalysis> {
+    blocking(move || {
+        let bytes = files::read_bytes(&app, &file)?;
+        Ok(pdf_core::analyze(&bytes, password.as_deref(), &options)?)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompressArgs {
+    pub inputs: Vec<FileRef>,
+    /// Display names of the inputs (for messages).
+    pub names: Vec<String>,
+    pub passwords: Vec<Option<String>>,
+    /// Output file name per input.
+    pub file_names: Vec<String>,
+    pub options: pdf_core::CompressOptions,
+    pub output_dir: DirRef,
+    #[serde(default)]
+    pub conflict: ConflictPolicy,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum CompressEvent {
+    Started {
+        job_id: u32,
+    },
+    Progress(Progress),
+    /// One input finished. `written` is `None` when the original was kept (not smaller).
+    Done {
+        index: usize,
+        report: pdf_core::CompressReport,
+        written: Option<WrittenFile>,
+    },
+    /// One input failed; the batch goes on with the next file.
+    Failed {
+        index: usize,
+        error: AppError,
+    },
+}
+
+/// Compress files one after another (only one is in memory at a time). Per-file results
+/// are streamed on `channel`; cancelling stops the batch.
+#[tauri::command]
+pub async fn compress_files<R: Runtime>(
+    app: AppHandle<R>,
+    args: CompressArgs,
+    channel: Channel<CompressEvent>,
+) -> CmdResult<()> {
+    let n = args.inputs.len();
+    if args.names.len() != n || args.passwords.len() != n || args.file_names.len() != n {
+        return Err(pdf_core::PdfError::InvalidPlan {
+            message: "The file list changed. Try again.".into(),
+        }
+        .into());
+    }
+    if let Some(img) = &args.options.images {
+        img.validate()?;
+    }
+    blocking(move || {
+        let jobs = app.state::<Jobs>();
+        let job = jobs.start();
+        let _ = channel.send(CompressEvent::Started { job_id: job.id });
+        for i in 0..n {
+            let ch = channel.clone();
+            let sink = FnSink::new(
+                move |mut p: Progress| {
+                    p.output = Some(i);
+                    let _ = ch.send(CompressEvent::Progress(p));
+                },
+                Some(job.token.clone()),
+            );
+            let result = (|| -> CmdResult<CompressEvent> {
+                let bytes = files::read_bytes(&app, &args.inputs[i])?;
+                let (out, report) =
+                    pdf_core::compress(&bytes, args.passwords[i].as_deref(), &args.options, &sink)?;
+                drop(bytes);
+                let written = match out {
+                    Some(out) => Some(files::write_output(
+                        &app,
+                        &args.output_dir,
+                        None,
+                        &pdf_core::naming::sanitize_file_name(&args.file_names[i]),
+                        &out,
+                        args.conflict,
+                        &args.inputs,
+                    )?),
+                    None => None,
+                };
+                Ok(CompressEvent::Done {
+                    index: i,
+                    report,
+                    written,
+                })
+            })();
+            match result {
+                Ok(ev) => {
+                    let _ = channel.send(ev);
+                }
+                Err(AppError::Pdf(pdf_core::PdfError::Cancelled)) => {
+                    return Err(pdf_core::PdfError::Cancelled.into());
+                }
+                Err(error) => {
+                    let error = match error {
+                        AppError::Pdf(e) => AppError::Pdf(e.in_file(i, &args.names[i])),
+                        other => other,
+                    };
+                    let _ = channel.send(CompressEvent::Failed { index: i, error });
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+}

@@ -2,9 +2,22 @@
 
 ## Current Phase
 
-**Fase 6 — Compress** (berikutnya). Fase 5 (Reader, P0 + mode malam) selesai.
+**Fase 7 — Mode Buku** (berikutnya). Fase 6 (Compress, P0 + P1 kecuali "Bandingkan") selesai.
 
 ## Done
+
+### Fase 6 — Compress (2026-12-19)
+
+- `pdf-core::compress` (`src/compress.rs`): `analyze(input, password, options)` (rencana/preview tanpa menulis: jumlah gambar, porsi byte gambar, DPI efektif tiap gambar yang bisa diproses, gambar yang akan diturunkan, gambar yang dilewati per alasan, ada metadata/thumbnail/lampiran/JavaScript, terenkripsi?) dan `compress(input, password, options, sink)` → `(Option<bytes>, CompressReport)`.
+- **Lossless** (selalu): hapus object tak terpakai, gabungkan stream identik (hash + verifikasi penuh, referensi dialihkan), Flate ulang level 9 (hanya dipakai jika lebih kecil; stream dengan predictor dibiarkan), simpan dengan object streams + xref stream.
+- **Balanced / Strong / Custom**: DPI efektif dihitung dari penempatan di halaman (CTM `q/Q/cm` + `Do`, rekursif ke Form XObject dengan `/Matrix`, per sumbu, rotasi aman; penempatan terbesar menentukan). Gambar di atas ambang diturunkan (CatmullRom) dan di-encode JPEG (`image` crate, pure Rust); gambar lain di-encode ulang hanya jika ≥ 10 % lebih kecil. Opsi grayscale. Gambar yang posisinya tidak diketahui (thumbnail, pola, tampilan anotasi) tidak diturunkan.
+- **Dilewati dan dihitung**: CMYK/ICC N=4, Separation/DeviceN, JBIG2, JPX, CCITT, Indexed, ImageMask/`/Mask`/SMask dengan `/Matte`, `/Decode` non-standar, bit ≠ 8, > 120 MP, data rusak. SMask biasa dibiarkan apa adanya (ukurannya boleh beda dari gambar).
+- **Never-grow**: hasil tidak lebih kecil → tidak ada file baru, laporan "Already optimal".
+- P1: hapus metadata (Info + XMP), thumbnail tertanam, lampiran (EmbeddedFiles + anotasi FileAttachment), JavaScript (Names/JavaScript, OpenAction/A JavaScript, semua `/AA`); Custom (target DPI, ambang, kualitas, grayscale).
+- PDF terenkripsi: dibuka dengan password, hasil **dienkripsi ulang dengan password yang sama** (`Document::encrypt` dengan state asli).
+- Tauri: `analyze_compress`, `compress_files` (batch berurutan, satu file di memori, event `done`/`failed` per file, gagal satu file tidak menghentikan batch, cancel menghentikan).
+- UI `Compress.svelte`: daftar file dengan **strip komposisi** (porsi data gambar = bagian yang bisa dikecilkan), ekspektasi jujur per file (mis. "Images are only 4% of this file…", "3 images will be reduced to 150 DPI"), password per file, error per baris; preset + Custom dengan validasi per field; "Also remove" dengan info "Found in N of M"; nama (akhiran), folder (diingat), konflik; progress per file/gambar; tabel hasil `Name | Before | After | Saved | Notes` + total, Open di Reader, Open folder.
+- Test: 22 test integrasi (`tests/compress.rs`: lossless/dedup/unused, never-grow, Balanced 375→150 DPI, Strong < Balanced, di bawah ambang, penempatan terbesar, Form XObject + rotasi, gambar tanpa penempatan, grayscale, gray + ICC, SMask, 5 jenis gambar dilewati dengan data tetap sama, strip 4 jenis, terenkripsi tetap berpassword, 300 halaman/form/outline/campuran, input jelek, xref rusak, cancel, progress, render hayro sebelum/sesudah) + 1 `#[ignore]` untuk `fixtures/real/`; 3 unit test; vitest `compress/state.test.ts`. E2E desktop `tests/e2e/desktop-compress.mjs` (12 cek: analisis, ekspektasi, password salah/benar, validasi Custom, foto 12,6 MB → 50 KB, catatan, password tetap, never-grow, sumber tidak berubah, tanpa `.tmp`, run kedua → `(2)`). Output dicek dengan `examples/inspect` dan dibuka di Reader. `cargo check` Android hijau.
 
 ### Fase 5 — Reader (2026-12-19)
 
@@ -91,9 +104,10 @@
 
 ## Next
 
-1. Fase 6: Compress (SPEC 4): lossless dulu, lalu downsample + JPEG; aturan tidak pernah membesar; laporan per file.
-2. Fase 7: Mode Buku.
-3. Sisa P1 Reader untuk Fase 8: fullscreen/presentasi (R8), bookmark pribadi + catatan (R9), tab (R11), aksi cepat Split/Merge/Compress dari Reader (R13); uji Reader di emulator Android.
+1. Fase 7: Mode Buku (FlipEngine di atas page-flip, lazy ±4 spread, simpan `/PageLayout /TwoPageRight`).
+2. Fase 8: Polish.
+3. Sisa P1 Compress: "Bandingkan" (asli vs hasil berdampingan di Reader).
+4. Sisa P1 Reader untuk Fase 8: fullscreen/presentasi (R8), bookmark pribadi + catatan (R9), tab (R11), aksi cepat Split/Merge/Compress dari Reader (R13); uji Reader di emulator Android.
 
 ---
 
@@ -211,10 +225,17 @@
 | 2026-12-19 | Link eksternal di PDF tidak dibuka (`externalLinkEnabled = false`) | Aplikasi offline mutlak; tidak ada navigasi ke web dari dokumen. |
 | 2026-12-19 | CSS viewer PDF.js dipakai dalam `@scope (.pdfjs-host)` hasil generate, bukan diimpor langsung | CSS asli menata nama global (`.sidebar`, `.dialog`, `:root`) dan merusak UI app. `@scope` butuh Chromium 118+ (WebView2 dan Android System WebView saat ini memenuhi). |
 | 2026-12-19 | Mode malam: `pageColors` PDF.js dari token, gambar tidak diinversi; thumbnail tetap kertas putih | Menginversi foto membuatnya tidak terbaca; `pageColors` hanya mengubah teks dan grafik vektor. |
+| 2026-12-19 | JPEG lewat crate `image` 0.25 (fitur `jpeg` saja; decode zune-jpeg), bukan `jpeg-encoder` | Menjawab Open Question 1 dengan opsi aman: semua dependensinya MIT/Apache/BSD/Zlib, pure Rust, lolos build Android. |
+| 2026-12-19 | Hasil yang tidak lebih kecil → tidak menulis file sama sekali | "Simpan aslinya" ditafsirkan sebagai: aslinya tetap satu-satunya file; salinan identik tidak berguna. Laporan menjelaskannya. |
+| 2026-12-19 | PDF terenkripsi dikompres lalu dienkripsi ulang dengan password yang sama | Diam-diam menghapus proteksi tidak aman. Konsekuensi: tanpa object streams untuk file terenkripsi (lopdf). |
+| 2026-12-19 | Gambar hanya diganti jika lebih kecil (≥ 10 % kecuali diturunkan/grayscale); DPI dari penempatan terbesar; posisi tak diketahui → tidak diturunkan | Tidak pernah membuat gambar lebih besar atau lebih buram dari tampilan terbesarnya. |
+| 2026-12-19 | Separation/DeviceN dilewati seperti CMYK; SMask tidak diubah | Warna spot untuk cetak; SMask boleh beresolusi berbeda dari gambarnya, kecuali `/Matte` (dilewati). |
+| 2026-12-19 | Satu folder output untuk seluruh batch (default: folder file pertama) | Sama dengan Merge; Android memang butuh satu folder pilihan user. |
+| 2026-12-19 | `analyze` mengembalikan DPI tiap gambar; UI menghitung ulang "to reduce" saat setelan berubah | Menghindari membaca/parse ulang file besar di Rust setiap kali slider/preset berubah. |
 
 ## Open Questions
 
-1. `jpeg-encoder` (disebut di CLAUDE.md) berlisensi IJG tambahan. Keputusan aman: tidak dipakai, ganti encoder `image`. Jika kualitas/ukuran JPEG `image` buruk, perlu persetujuan untuk IJG.
+1. ~~`jpeg-encoder` (lisensi IJG tambahan)~~: **diputuskan 2026-12-19**: tidak dipakai; encoder JPEG `image` dipakai (lihat Decisions). Hasil di E2E baik (12,6 MB foto → 50 KB pada 150 DPI q75).
 
 2. SPEC 1.2 bilang "spasi diabaikan". Diimplementasikan sebagai: spasi di sekitar token diabaikan (`1 - 3` = `1-3`), tapi `1 3` adalah **error**, bukan halaman 13. Alasan: menggabungkan angka diam-diam bisa menghasilkan split yang salah.
 3. "Range kosong" di SPEC ditafsirkan dua kali: input tanpa item sama sekali (`Empty`) dan item valid yang tidak memilih halaman apa pun, mis. `even` di PDF 1 halaman (`NoMatchingPages`). Keduanya error.
@@ -225,6 +246,9 @@
 6. ~~Lisensi Zlib / Unicode-3.0~~: **dijawab user 2026-12-19: boleh.** Lihat Decisions.
 
 ## Known Issues
+
+- Compress: inline image (`BI … ID … EI`) dan gambar di dalam pola/tampilan anotasi tidak diturunkan resolusinya (hanya lossless). Gambar 16-bit dan 1-bit dibiarkan.
+- Compress: PDF terenkripsi tidak mendapat object streams (keterbatasan lopdf saat menulis file terenkripsi), jadi penghematan lossless-nya lebih kecil.
 
 - Android: ikon status bar mengikuti tema **sistem**, bukan pilihan tema di app (jika app dipaksa Light di sistem Dark, ikon status bar terang di latar putih). Perlu bridge kecil ke `WindowInsetsControllerCompat` (Fase 8).
 - Android: padding atas sedikit dobel (inset native + `--space-5`). Kosmetik.

@@ -4,6 +4,7 @@
 //! desktop and on Android (where files arrive as content URIs).
 //! This crate must not depend on Tauri.
 
+pub mod compress;
 pub mod error;
 pub mod extract;
 pub mod inspect;
@@ -14,6 +15,10 @@ pub mod ranges;
 pub mod size;
 pub mod split;
 
+pub use compress::{
+    CompressAnalysis, CompressOptions, CompressReport, ImageOptions, Preset, Removed,
+    SkippedImages, StripOptions, analyze, compress,
+};
 pub use error::{PdfError, Result};
 pub use inspect::{OutlineEntry, PageInfo, PdfInfo, inspect, load_document};
 pub use merge::{

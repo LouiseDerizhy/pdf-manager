@@ -30,6 +30,8 @@ pub fn run() {
             commands::default_output_dir,
             commands::inspect_file,
             commands::size_groups,
+            commands::analyze_compress,
+            commands::compress_files,
             commands::preview_merge,
             commands::merge_files,
             commands::split_groups,

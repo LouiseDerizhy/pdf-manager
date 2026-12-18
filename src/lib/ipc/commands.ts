@@ -1,6 +1,9 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type {
+	CompressAnalysis,
+	CompressEvent,
+	CompressOptions,
 	ConflictPolicy,
 	DirRef,
 	FileRef,
@@ -82,4 +85,23 @@ export function mergeFiles(args: MergeArgs, onEvent: (e: JobEvent) => void) {
 	const channel = new Channel<JobEvent>();
 	channel.onmessage = onEvent;
 	return invoke<{ written: WrittenFile[] }>('merge_files', { args, channel });
+}
+
+export const analyzeCompress = (file: FileRef, password: string | null, options: CompressOptions) =>
+	invoke<CompressAnalysis>('analyze_compress', { file, password, options });
+
+export interface CompressArgs {
+	inputs: FileRef[];
+	names: string[];
+	passwords: (string | null)[];
+	fileNames: string[];
+	options: CompressOptions;
+	outputDir: DirRef;
+	conflict: ConflictPolicy;
+}
+
+export function compressFiles(args: CompressArgs, onEvent: (e: CompressEvent) => void) {
+	const channel = new Channel<CompressEvent>();
+	channel.onmessage = onEvent;
+	return invoke<void>('compress_files', { args, channel });
 }
