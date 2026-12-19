@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "MIT",
+	"author": "Louise Derizhy",
 	"scripts": {
 		"postinstall": "node scripts/copy-pdfjs-assets.mjs",
 		"predev": "node scripts/copy-pdfjs-assets.mjs",

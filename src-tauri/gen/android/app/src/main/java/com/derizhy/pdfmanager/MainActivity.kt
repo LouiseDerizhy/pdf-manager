@@ -1,4 +1,4 @@
-package app.pdfmanager.desktop
+package com.derizhy.pdfmanager
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

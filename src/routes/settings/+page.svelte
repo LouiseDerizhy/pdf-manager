@@ -6,6 +6,8 @@
 	let choice = $state<ThemeChoice>(theme.choice);
 	let lang = $state<LocaleChoice>(i18n.choice);
 	const m = $derived(t().common.settings);
+	// The credit is a name, so it is the same in every language.
+	const COPYRIGHT = '© 2026 Louise Derizhy';
 </script>
 
 <section class="page">
@@ -52,6 +54,16 @@
 		<h2>{m.privacy}</h2>
 		<p class="desc">{m.privacyText}</p>
 	</div>
+
+	<div class="group about">
+		<h2>{m.about}</h2>
+		<div class="credit">
+			<p class="name">{t().common.appName}</p>
+			<p class="desc mono">{m.version(__APP_VERSION__)}</p>
+			<p class="desc">{m.license}</p>
+			<p class="copy">{COPYRIGHT}</p>
+		</div>
+	</div>
 </section>
 
 <style>
@@ -83,5 +95,19 @@
 	.desc {
 		color: var(--muted);
 		font-size: var(--text-sm);
+	}
+	.credit {
+		display: grid;
+		gap: var(--space-1);
+		padding: var(--space-4) 0;
+		border-top: var(--border-w) solid var(--border);
+	}
+	.mono {
+		font-family: var(--font-mono);
+	}
+	.copy {
+		margin-top: var(--space-2);
+		font-size: var(--text-sm);
+		font-weight: 600;
 	}
 </style>

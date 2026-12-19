@@ -61,6 +61,9 @@ export const common = {
 		languageHint: 'System uses the language of your computer when it is English or Indonesian.',
 		privacy: 'Privacy',
 		privacyText:
-			'PDF Manager works fully offline. It makes no network requests and sends no usage data.'
+			'PDF Manager works fully offline. It makes no network requests and sends no usage data.',
+		about: 'About',
+		version: (v: string) => `Version ${v}`,
+		license: 'Free software under the MIT license.'
 	}
 };

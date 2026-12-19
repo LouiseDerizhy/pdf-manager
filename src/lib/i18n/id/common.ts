@@ -59,6 +59,9 @@ export const common: Messages['common'] = {
 		languageHint: 'Sistem memakai bahasa komputer Anda jika bahasanya Inggris atau Indonesia.',
 		privacy: 'Privasi',
 		privacyText:
-			'PDF Manager bekerja sepenuhnya offline. Tidak ada permintaan jaringan dan tidak ada data pemakaian yang dikirim.'
+			'PDF Manager bekerja sepenuhnya offline. Tidak ada permintaan jaringan dan tidak ada data pemakaian yang dikirim.',
+		about: 'Tentang',
+		version: (v: string) => `Versi ${v}`,
+		license: 'Perangkat lunak bebas dengan lisensi MIT.'
 	}
 };

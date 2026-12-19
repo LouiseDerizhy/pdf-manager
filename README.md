@@ -113,6 +113,10 @@ Two kinds of tests are off by default:
   node tests/e2e/desktop-a11y.mjs <fixture dir>   # axe-core WCAG 2.1 AA audit, light/dark, en/id
   ```
 
+## Credits
+
+© 2026 Louise Derizhy
+
 ## License
 
-MIT. Every dependency is MIT, Apache-2.0, BSD, MPL-2.0, Zlib or Unicode-3.0. GPL and AGPL dependencies (Ghostscript, MuPDF and the like) are not used.
+MIT, see [LICENSE](LICENSE). Every dependency is MIT, Apache-2.0, BSD, MPL-2.0, Zlib or Unicode-3.0. GPL and AGPL dependencies (Ghostscript, MuPDF and the like) are not used.
