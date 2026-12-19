@@ -149,8 +149,7 @@
 		if (first) {
 			const saved = rememberedOutputDir(FEATURE);
 			remembered = !!saved;
-			outputDir =
-				saved ?? (gw.hasDefaultOutputDir ? await gw.defaultOutputDir(fresh[0]!.picked.file) : null);
+			outputDir = saved ?? (await gw.defaultOutputDir(fresh[0]!.picked.file));
 		}
 		if (gw.kind === 'android' && fresh.some((f) => f.picked.size > ANDROID_LARGE)) {
 			toasts.push('info', t().compress.largeFile);
@@ -509,9 +508,9 @@
 						<p class="meta mono">{dirLabel(outputDir)}</p>
 					</div>
 					<div class="folder-actions">
-						{#if remembered && gw.hasDefaultOutputDir}
+						{#if remembered}
 							<Button variant="ghost" size="sm" onclick={useSourceFolder}>
-								{t().compress.useFirstFolder}
+								{gw.hasDefaultOutputDir ? t().compress.useFirstFolder : t().common.useAppDocuments}
 							</Button>
 						{/if}
 						<Button size="sm" onclick={chooseDir} disabled={running}>

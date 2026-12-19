@@ -33,6 +33,8 @@ export const common = {
 	folder: 'Folder',
 	notChosen: 'Not chosen',
 	browserDownloads: 'Browser downloads',
+	appDocuments: 'Documents/PDF Manager',
+	useAppDocuments: 'Use Documents/PDF Manager',
 	changeFolder: 'Change folder',
 	chooseFolderFirst: 'Choose a folder to save the files.',
 	conflictLabel: 'If a file with the same name exists',

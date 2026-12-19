@@ -14,7 +14,7 @@
 - **Compress "Compare"**: overlay dua panel PDF.js (asli vs hasil) dengan scroll dan zoom sinkron, keterangan ukuran + penghematan.
 - **Signing**: Windows lewat `scripts/sign-windows.mjs` (`bundle.windows.signCommand`), sertifikat self-signed per mesin (thumbprint di `~/.pdfmanager/windows-signing.json`, tidak di repo); installer MSI/NSIS dan exe di dalamnya tertanda tangan. Android: keystore PKCS12 RSA 4096 di `~/.pdfmanager/`, `build.gradle.kts` membaca `keystore.properties` jika ada; APK rilis lolos `apksigner verify` (v2, CN=Louise Derizhy).
 - **Uji perangkat nyata** (tablet Xiaomi Pad 8, Android 16 / HyperOS, WebView 158, APK rilis bertanda tangan): install + start ok; Settings About ok; buka PDF lewat picker SAF (content URI), render + thumbnail + daftar isi ok; bookmark + catatan ok dan bertahan setelah update app; dua tab, ganti tab menyimpan halaman; recent + posisi baca bertahan; presentasi: tap maju dan memunculkan kontrol keluar; menu More + aksi cepat Compress ok. **Bug ditemukan dan diperbaiki**: tombol Back Android saat presentasi keluar dari Reader → kini mengakhiri presentasi/layar penuh (entri history shallow `pushState`, dibuang lagi saat keluar dengan Esc/X). E2E desktop baru: "Back ends the presentation and stays in the Reader".
-- **Tidak bisa diuji di tablet ini**: menyimpan output (Split/Merge/Compress, lalu Compare) — picker folder sistem menolak semua folder (lihat Known Issues).
+- **Folder output default Android: `Documents/PDF Manager`** (keputusan user). Jenis `DirRef` baru `appDocuments`; ditulis lewat MediaStore (`PublicStorage::create_new_file_with_pending` → tulis → `set_pending(false)`, dihapus jika gagal), tanpa picker, jadi tetap jalan di perangkat yang picker folder-nya rusak. "Ganti folder" tetap bisa memilih folder SAF; tombol "Pakai Documents/PDF Manager" mengembalikannya. Fitur `legacy-storage-permission` plugin: izin storage hanya untuk Android ≤ 9 (`maxSdkVersion 28`). Test: serialisasi `appDocuments`, default per platform, `dirLabel`. E2E desktop split/merge/compress ulang: ok.
 - Test: `marks.test.ts` (5), `tabs.test.ts` (5), `keys.test.ts` (+2); E2E `desktop-reader-extras.mjs` (45 pemeriksaan termasuk axe pada tab, presentasi, menu, Compare).
 
 ### Fase 8 — Polish (2026-12-19)
@@ -140,8 +140,8 @@
 
 ## Next
 
-1. **Fallback simpan di Android** jika picker folder tidak bisa dipakai (lihat Known Issues): usulan, simpan ke `Documents/PDF Manager` lewat MediaStore (API public storage `tauri-plugin-android-fs`) tanpa picker, atau dialog "Simpan sebagai" per file. Perlu keputusan user.
-2. Sisa uji Android nyata: memori file besar (Open Question 4), Split/Merge/Compress/Compare end-to-end di perangkat yang picker folder-nya berfungsi.
+1. Uji di tablet: Split/Merge/Compress → `Documents/PDF Manager`, lalu Compare (APK sudah terpasang; tablet terkunci saat build).
+2. Sisa uji Android nyata: memori file besar (Open Question 4).
 3. Fase 7 P2 (ditunda): ekspor Flipbook HTML. Rencana: render halaman satu per satu di frontend, kirim tiap gambar ke Rust yang menulis HTML ke file sementara secara streaming (page-flip + gambar base64 inline), lalu rename; dengan progress + batal dan peringatan ukuran/teks tidak bisa dicari. Tidak boleh menahan semua gambar di memori frontend.
 
 ---
@@ -283,6 +283,7 @@
 | 2026-12-19 | Bookmark pribadi + catatan di prefs (`marks`, maks. 200 file, catatan maks. 4000 karakter), bukan di PDF | File asli tidak pernah diubah; outline PDF tetap terpisah dari tanda pribadi. |
 | 2026-12-19 | Presentasi tidak mengubah layout/zoom yang tersimpan; Back Android mengakhiri presentasi lewat entri history shallow | Presentasi sementara; Back adalah cara keluar alami di Android. |
 | 2026-12-19 | Compare sebagai overlay di Compress, bukan membuka Reader | Hasil kompres tetap terlihat; dua viewer dengan scroll/zoom sinkron butuh tata letak sendiri. |
+| 2026-12-19 | Output Android default ke `Documents/PDF Manager` lewat MediaStore, bukan wajib memilih folder | Picker folder SAF rusak di sebagian firmware (HyperOS); MediaStore tidak butuh izin di Android 10+ dan file pending membuat penulisan tetap atomik. Pilihan user dari dua usulan (vs dialog Simpan per file). |
 | 2026-12-19 | Signing dikonfigurasi per mesin (`~/.pdfmanager/`), bukan di repo; Windows self-signed untuk sekarang | Rahasia tidak pernah masuk git; build tanpa konfigurasi tetap jalan (tidak ditandatangani). Sertifikat publik (OV/EV) bisa menggantikan thumbprint tanpa ubah kode. |
 
 ## Open Questions
@@ -307,7 +308,7 @@
 
 - Build Windows ditandatangani dengan sertifikat **self-signed**: SmartScreen tetap memperingatkan di PC lain sampai memakai sertifikat code signing publik. `target/release/pdf-manager.exe` (lepas) tidak tertanda tangan karena Tauri mem-patch exe setelah signing; exe di dalam installer tertanda tangan. macOS belum ditandatangani. WiX/NSIS diunduh Tauri CLI saat build installer pertama (hanya alat build, bukan app).
 - Identifier baru memindahkan lokasi data app: prefs/recent dari `app.pdfmanager.desktop` tidak dimigrasi (belum ada rilis publik).
-- **Android (Xiaomi Pad 8, HyperOS / Android 16): picker folder sistem menolak semua folder** ("Can't use this folder", root tampil "No items", bahkan folder baru). Penyebab di firmware: `ExternalStorageProvider.isRestrictedPath` melempar `NoSuchFileException: /storage/emulated`, jadi semua folder dianggap terlarang; restart provider tidak membantu. Akibatnya Split/Merge/Compress tidak bisa menyimpan di perangkat ini. Membuka file (Recent/Search di picker) tetap jalan. Solusi: fallback simpan (Next 1).
+- **Android (Xiaomi Pad 8, HyperOS / Android 16): picker folder sistem menolak semua folder** ("Can't use this folder", root tampil "No items", bahkan folder baru). Penyebab di firmware: `ExternalStorageProvider.isRestrictedPath` melempar `NoSuchFileException: /storage/emulated`, jadi semua folder dianggap terlarang; restart provider tidak membantu. Membuka file (Recent/Search di picker) tetap jalan. Diatasi dengan folder output default `Documents/PDF Manager` (MediaStore, tanpa picker); memilih folder lain tetap tidak mungkin di perangkat ini.
 - Android: layar penuh/presentasi hanya menyembunyikan navigasi app, bukan status bar sistem. Nama tombol toggle (`aria-pressed`) dan tombol menu tidak terlihat di dump uiautomator (Chromium melaporkannya lewat field lain); perlu dicek dengan TalkBack.
 - Android: ikon status bar mengikuti tema **sistem**, bukan pilihan tema di app (jika app dipaksa Light di sistem Dark, ikon status bar terang di latar putih). Perlu bridge kecil ke `WindowInsetsControllerCompat` (ditunda ke uji perangkat Android nyata).
 - Android: padding atas sedikit dobel (inset native + `--space-5`). Kosmetik.

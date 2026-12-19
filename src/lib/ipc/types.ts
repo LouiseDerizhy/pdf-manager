@@ -3,6 +3,8 @@
 export type FileRef =
 	| { kind: 'path'; path: string }
 	| { kind: 'uri'; uri: string; documentTopTreeUri: string | null }
+	/** Android output folder: Documents/PDF Manager, written without a folder picker. */
+	| { kind: 'appDocuments' }
 	/** Browser/dev only: a File held in memory by the browser gateway. */
 	| { kind: 'memory'; id: string };
 

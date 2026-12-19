@@ -95,10 +95,11 @@ fn pick_dir_desktop<R: Runtime>(_: &AppHandle<R>) -> CmdResult<Option<DirRef>> {
     Ok(None)
 }
 
-/// Default output folder for a file: its own folder on desktop, none on Android.
+/// Default output folder for a file: its own folder on desktop, `Documents/PDF Manager`
+/// on Android.
 #[tauri::command]
 pub fn default_output_dir(file: FileRef) -> Option<DirRef> {
-    files::parent_dir(&file)
+    files::default_output_dir(&file)
 }
 
 #[tauri::command]

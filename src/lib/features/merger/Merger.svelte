@@ -174,8 +174,7 @@
 		if (first) {
 			const saved = rememberedOutputDir(FEATURE);
 			remembered = !!saved;
-			outputDir =
-				saved ?? (gw.hasDefaultOutputDir ? await gw.defaultOutputDir(fresh[0]!.picked.file) : null);
+			outputDir = saved ?? (await gw.defaultOutputDir(fresh[0]!.picked.file));
 		}
 		const total = entries.reduce((s, e) => s + e.picked.size, 0);
 		if (gw.kind === 'android' && total > ANDROID_LARGE) {
@@ -658,9 +657,9 @@
 						<p class="meta mono">{dirLabel(outputDir)}</p>
 					</div>
 					<div class="folder-actions">
-						{#if remembered && gw.hasDefaultOutputDir}
+						{#if remembered}
 							<Button variant="ghost" size="sm" onclick={useSourceFolder}>
-								{t().merge.useFirstFolder}
+								{gw.hasDefaultOutputDir ? t().merge.useFirstFolder : t().common.useAppDocuments}
 							</Button>
 						{/if}
 						<Button size="sm" onclick={chooseDir} disabled={running}>

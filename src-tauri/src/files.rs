@@ -22,7 +22,14 @@ pub enum FileRef {
         uri: String,
         document_top_tree_uri: Option<String>,
     },
+    /// Android only, as an output folder: `Documents/PDF Manager` in shared storage,
+    /// written through MediaStore. Needs no folder picker, so it works on devices whose
+    /// system folder picker is broken; it is the default output folder on Android.
+    AppDocuments,
 }
+
+/// Folder inside the shared Documents folder for [`FileRef::AppDocuments`].
+pub const APP_DOCUMENTS_FOLDER: &str = "PDF Manager";
 
 /// An output folder chosen by the user (or derived from the input file on desktop).
 pub type DirRef = FileRef;
@@ -91,6 +98,7 @@ pub fn read_bytes<R: tauri::Runtime>(
             std::fs::read(path).map_err(|e| AppError::io(IoCode::Read, path, e))
         }
         FileRef::Uri { .. } => android::read(app, file),
+        FileRef::AppDocuments => Err(not_a_file(IoCode::Read)),
     }
 }
 
@@ -104,16 +112,26 @@ pub fn open_readable<R: tauri::Runtime>(
             std::fs::File::open(path).map_err(|e| AppError::io(IoCode::Open, path, e))
         }
         FileRef::Uri { .. } => android::open_readable(app, file),
+        FileRef::AppDocuments => Err(not_a_file(IoCode::Open)),
     }
 }
 
-/// Default output folder: the folder of the source file (desktop only).
-pub fn parent_dir(file: &FileRef) -> Option<DirRef> {
+fn not_a_file(code: IoCode) -> AppError {
+    AppError::plain(
+        code,
+        format!("Documents/{APP_DOCUMENTS_FOLDER} is a folder, not a file."),
+    )
+}
+
+/// Default output folder: the folder of the source file on desktop. Android gives no
+/// usable parent for a picked file, so there it is `Documents/PDF Manager`.
+pub fn default_output_dir(file: &FileRef) -> Option<DirRef> {
     match file {
         FileRef::Path { path } => Path::new(path).parent().map(|p| FileRef::Path {
             path: p.to_string_lossy().into_owned(),
         }),
-        FileRef::Uri { .. } => None,
+        FileRef::Uri { .. } => Some(FileRef::AppDocuments),
+        FileRef::AppDocuments => None,
     }
 }
 
@@ -139,6 +157,7 @@ pub fn write_output<R: tauri::Runtime>(
             desktop::write(&dir, name, bytes, policy, protected)
         }
         FileRef::Uri { .. } => android::write(app, dir, sub_dir, name, bytes),
+        FileRef::AppDocuments => android::write_app_documents(app, sub_dir, name, bytes),
     }
 }
 
@@ -302,9 +321,9 @@ mod desktop {
 
 #[cfg(target_os = "android")]
 mod android {
-    use tauri_plugin_android_fs::{AndroidFsExt, FsUri};
+    use tauri_plugin_android_fs::{AndroidFsExt, FsUri, PublicGeneralPurposeDir};
 
-    use super::{DirRef, FileRef, PickedFile, WrittenFile};
+    use super::{APP_DOCUMENTS_FOLDER, DirRef, FileRef, PickedFile, WrittenFile};
     use crate::error::{AppError, IoCode};
 
     pub fn to_fs_uri(f: &FileRef) -> Option<FsUri> {
@@ -369,6 +388,57 @@ mod android {
             .create_new_file(&dir, &rel, Some("application/pdf"))
             .map_err(|e| err(IoCode::Write, e))?;
         if let Err(e) = fs.write(&uri, bytes) {
+            let _ = fs.remove_file(&uri);
+            return Err(err(IoCode::Write, e));
+        }
+        let final_name = fs.get_name(&uri).unwrap_or_else(|_| name.to_string());
+        Ok(WrittenFile {
+            file: Some(from_fs_uri(uri)),
+            name: final_name,
+            bytes: bytes.len() as u64,
+            skipped: false,
+        })
+    }
+
+    /// Write into `Documents/PDF Manager[/sub_dir]` through MediaStore. The file stays
+    /// pending (invisible to other apps) until it is complete, and is removed on failure,
+    /// so a half-written PDF never shows up under its name. MediaStore picks a free name.
+    pub fn write_app_documents<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        sub_dir: Option<&str>,
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<WrittenFile, AppError> {
+        let fs = app.android_fs();
+        let public = fs.public_storage();
+        // Android 9 and older need the storage permission; newer versions always pass.
+        if !public.check_permission().unwrap_or(false)
+            && !public
+                .request_permission()
+                .map_err(|e| err(IoCode::Write, e))?
+        {
+            return Err(AppError::plain(
+                IoCode::Write,
+                "Storage permission was not granted.",
+            ));
+        }
+        let mut rel = std::path::PathBuf::from(APP_DOCUMENTS_FOLDER);
+        if let Some(s) = sub_dir {
+            rel.push(s);
+        }
+        rel.push(name);
+        let uri = public
+            .create_new_file_with_pending(
+                None,
+                PublicGeneralPurposeDir::Documents,
+                &rel,
+                Some("application/pdf"),
+            )
+            .map_err(|e| err(IoCode::Write, e))?;
+        let done = fs
+            .write(&uri, bytes)
+            .and_then(|_| public.set_pending(&uri, false));
+        if let Err(e) = done {
             let _ = fs.remove_file(&uri);
             return Err(err(IoCode::Write, e));
         }
@@ -463,6 +533,14 @@ mod android {
     ) -> Result<WrittenFile, AppError> {
         Err(unsupported())
     }
+    pub fn write_app_documents<R: tauri::Runtime>(
+        _: &tauri::AppHandle<R>,
+        _: Option<&str>,
+        _: &str,
+        _: &[u8],
+    ) -> Result<WrittenFile, AppError> {
+        Err(unsupported())
+    }
     #[allow(dead_code)]
     pub fn pick_pdfs<R: tauri::Runtime>(
         _: &tauri::AppHandle<R>,
@@ -479,3 +557,39 @@ mod android {
 }
 
 pub use android::{pick_dir as android_pick_dir, pick_pdfs as android_pick_pdfs};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_documents_serializes_as_a_bare_kind() {
+        let json = serde_json::to_string(&FileRef::AppDocuments).unwrap();
+        assert_eq!(json, r#"{"kind":"appDocuments"}"#);
+        let back: FileRef = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, FileRef::AppDocuments);
+    }
+
+    #[test]
+    fn default_output_dir_per_platform() {
+        let uri = FileRef::Uri {
+            uri: "content://x/document/1".into(),
+            document_top_tree_uri: None,
+        };
+        assert_eq!(default_output_dir(&uri), Some(FileRef::AppDocuments));
+        let dir = std::env::temp_dir();
+        let file = FileRef::Path {
+            path: dir.join("a.pdf").to_string_lossy().into_owned(),
+        };
+        assert_eq!(
+            default_output_dir(&file),
+            Some(FileRef::Path {
+                path: dir
+                    .to_string_lossy()
+                    .trim_end_matches(['\\', '/'])
+                    .to_string()
+            })
+        );
+        assert_eq!(default_output_dir(&FileRef::AppDocuments), None);
+    }
+}

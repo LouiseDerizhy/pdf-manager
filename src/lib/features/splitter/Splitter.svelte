@@ -202,7 +202,7 @@
 		passwordError = null;
 		const saved = rememberedOutputDir(FEATURE);
 		remembered = !!saved;
-		outputDir = saved ?? (gw.hasDefaultOutputDir ? await gw.defaultOutputDir(file.file) : null);
+		outputDir = saved ?? (await gw.defaultOutputDir(file.file));
 		if (gw.kind === 'android' && file.size > ANDROID_LARGE) {
 			toasts.push('info', t().split.largeFile);
 		}
@@ -554,9 +554,9 @@
 						</p>
 					</div>
 					<div class="row-actions">
-						{#if remembered && gw.hasDefaultOutputDir}
+						{#if remembered}
 							<Button variant="ghost" size="sm" onclick={useSourceFolder}>
-								{t().split.useSourceFolder}
+								{gw.hasDefaultOutputDir ? t().split.useSourceFolder : t().common.useAppDocuments}
 							</Button>
 						{/if}
 						<Button size="sm" onclick={chooseDir} disabled={running}>

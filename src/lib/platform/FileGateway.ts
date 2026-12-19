@@ -12,7 +12,10 @@ export interface FileGateway {
 	readonly kind: PlatformKind;
 	/** Can the result folder be shown in a file manager? */
 	readonly canReveal: boolean;
-	/** Is there a sensible default output folder (the source file's folder)? */
+	/**
+	 * Is the default output folder the source file's own folder? (Android's default is
+	 * Documents/PDF Manager instead, so "use the source folder" is not offered there.)
+	 */
 	readonly hasDefaultOutputDir: boolean;
 
 	pickPdfs(multiple: boolean): Promise<PickedFile[]>;
@@ -45,6 +48,7 @@ export interface RangeSource {
 export function dirLabel(dir: DirRef | null): string {
 	if (!dir) return t().common.notChosen;
 	if (dir.kind === 'path') return dir.path;
+	if (dir.kind === 'appDocuments') return t().common.appDocuments;
 	if (dir.kind === 'uri') {
 		const raw = decodeURIComponent(dir.uri);
 		return raw.split(/[/:]/).filter(Boolean).pop() ?? raw;

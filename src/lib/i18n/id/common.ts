@@ -30,6 +30,8 @@ export const common: Messages['common'] = {
 	save: 'Simpan',
 	folder: 'Folder',
 	notChosen: 'Belum dipilih',
+	appDocuments: 'Documents/PDF Manager',
+	useAppDocuments: 'Pakai Documents/PDF Manager',
 	browserDownloads: 'Unduhan browser',
 	changeFolder: 'Ganti folder',
 	chooseFolderFirst: 'Pilih folder untuk menyimpan file.',

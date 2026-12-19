@@ -12,6 +12,7 @@ describe('dirLabel', () => {
 	});
 	it('handles no folder', () => {
 		expect(dirLabel(null)).toBe('Not chosen');
+		expect(dirLabel({ kind: 'appDocuments' })).toBe('Documents/PDF Manager');
 	});
 });
 
