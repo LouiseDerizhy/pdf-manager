@@ -32,6 +32,11 @@ export interface FileGateway {
 		onFiles: (files: PickedFile[]) => void,
 		onHover?: (over: boolean) => void
 	): Promise<() => void>;
+	/**
+	 * Listen for PDFs the system asks the app to open ("Open with", double click once the
+	 * file association is installed), including those given at start-up. Desktop only.
+	 */
+	onOpenFiles(onFiles: (files: PickedFile[]) => void): Promise<() => void>;
 	/** Files dropped through HTML5 drag & drop (browser only; Tauri gives paths instead). */
 	adoptDroppedFiles(files: File[]): PickedFile[];
 }

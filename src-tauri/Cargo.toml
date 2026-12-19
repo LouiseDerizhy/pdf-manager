@@ -26,6 +26,8 @@ tauri-plugin-store = "2.5.1"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
+# "Open with" while the app runs: the second launch forwards its files and exits.
+tauri-plugin-single-instance = "2.5.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
 # legacy-storage-permission: storage permission for Android 9 and older (minSdk 24), needed

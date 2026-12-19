@@ -4,8 +4,8 @@ import { prefs } from '#lib/prefs.svelte.ts';
 
 /** Hand-off between features within one session (e.g. "Open in Reader"). */
 class Session {
-	/** A file another feature asked the Reader to open. */
-	readerFile = $state<PickedFile | null>(null);
+	/** Files another feature, or the system ("Open with"), asked the Reader to open as tabs. */
+	readerFiles = $state<PickedFile[]>([]);
 	/** Reader tabs, kept while the user visits other features. */
 	readerTabs = $state<Tabs>({ list: [], active: -1 });
 	/** Reader quick action "Split from here": the file and the page to cut before. */

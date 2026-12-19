@@ -283,7 +283,7 @@
 
 	function openInReader(w: WrittenFile) {
 		if (!w.file) return;
-		session.readerFile = { file: w.file, name: w.name, size: w.bytes };
+		session.readerFiles = [{ file: w.file, name: w.name, size: w.bytes }];
 		goto(resolve('/read'));
 	}
 

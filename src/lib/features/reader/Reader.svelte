@@ -138,6 +138,16 @@
 		return () => ro.disconnect();
 	});
 
+	// Files handed over by another feature or by "Open with", also while the Reader is
+	// already shown. Waits for the prefs, which hold the reading positions.
+	let ready = $state(false);
+	$effect(() => {
+		const handed = session.readerFiles;
+		if (!ready || !handed.length) return;
+		session.readerFiles = [];
+		untrack(() => void open(handed));
+	});
+
 	onMount(() => {
 		let off: (() => void) | undefined;
 		gw.onDrop(
@@ -145,11 +155,8 @@
 			(over) => (dragging = over)
 		).then((u) => (off = u));
 		void prefs.load().then(() => {
-			const handed = session.readerFile;
-			if (handed) {
-				session.readerFile = null;
-				void open([handed]);
-			} else if (session.readerTabs.active >= 0) {
+			ready = true;
+			if (!session.readerFiles.length && session.readerTabs.active >= 0) {
 				void show(session.readerTabs);
 			}
 		});

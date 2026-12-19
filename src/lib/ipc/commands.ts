@@ -26,6 +26,8 @@ import type {
 
 export const pickPdfs = (multiple: boolean) => invoke<PickedFile[]>('pick_pdfs', { multiple });
 export const describePaths = (paths: string[]) => invoke<PickedFile[]>('describe_paths', { paths });
+/** PDFs from "Open with" queued since the last call (desktop). */
+export const takeLaunchFiles = () => invoke<PickedFile[]>('take_launch_files');
 export const pickOutputDir = () => invoke<DirRef | null>('pick_output_dir');
 export const defaultOutputDir = (file: FileRef) =>
 	invoke<DirRef | null>('default_output_dir', { file });

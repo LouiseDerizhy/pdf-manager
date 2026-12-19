@@ -10,6 +10,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { NAV, SETTINGS_NAV } from '#lib/nav.ts';
+	import { files } from '#lib/platform/index.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { theme } from '#lib/theme.svelte.ts';
@@ -29,7 +30,18 @@
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => (resolved = theme.resolved());
 		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
+		// "Open with" / double click on a PDF: open it in the Reader, from any feature.
+		let offOpen: (() => void) | undefined;
+		void files()
+			.onOpenFiles((list) => {
+				session.readerFiles = list;
+				if (!isActive(resolve('/read'))) goto(resolve('/read'));
+			})
+			.then((off) => (offOpen = off));
+		return () => {
+			mq.removeEventListener('change', onChange);
+			offOpen?.();
+		};
 	});
 
 	function toggleTheme() {

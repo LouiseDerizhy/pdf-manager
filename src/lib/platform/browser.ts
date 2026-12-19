@@ -47,6 +47,7 @@ export function createBrowserGateway(): FileGateway {
 		},
 		reveal: async () => {},
 		onDrop: async () => () => {},
+		onOpenFiles: async () => () => {},
 		adoptDroppedFiles: adopt
 	};
 }

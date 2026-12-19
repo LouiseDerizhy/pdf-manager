@@ -79,8 +79,22 @@ await page.locator('section[aria-labelledby="preview"]').scrollIntoViewIfNeeded(
 await page.screenshot({ path: path.join(dir, 'e2e-merge-uniform.png') });
 const uniform = await run();
 
+// 3. "Open in Reader" hands the result to the Reader.
+await page.getByRole('button', { name: 'Open in Reader' }).click();
+await page.waitForURL(/\/read/, { timeout: 10000 });
+const readerName = path.basename(uniform.file);
+const inReader = await page
+	.waitForFunction(
+		(n) => document.querySelector('.reader .bar .name')?.textContent === n,
+		readerName,
+		{ timeout: 15000 }
+	)
+	.then(() => true)
+	.catch(() => false);
+
 const unchanged = inputs.every((f, i) => Buffer.compare(before[i], fs.readFileSync(f)) === 0);
 const result = {
+	inReader,
 	sorted,
 	blocked,
 	reordered,
@@ -99,6 +113,7 @@ const ok =
 	keep.pages === 12 &&
 	uniform.pages === 12 &&
 	keep.file !== uniform.file &&
+	inReader &&
 	result.exists.every(Boolean) &&
 	!result.stray.length &&
 	unchanged &&

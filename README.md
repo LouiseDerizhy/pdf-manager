@@ -19,7 +19,7 @@ Stack: Tauri 2, Svelte 5 + SvelteKit (static), and a pure-Rust PDF engine (`crat
 
 ## Download
 
-Installers and the Android APK are attached to each [release](https://github.com/LouiseDerizhy/pdf-manager/releases). The builds are signed with a self-signed certificate, so Windows SmartScreen and Android may show a warning the first time. See [Signing](#signing-windows) if you want to verify or build your own.
+Installers and the Android APK are attached to each [release](https://github.com/LouiseDerizhy/pdf-manager/releases). Both Windows installers install into `C:\Program Files\PDF Manager` (administrator permission is needed) and add PDF Manager to the "Open with" menu for PDF files. Your current default PDF app stays the default. The builds are signed with a self-signed certificate, so Windows SmartScreen and Android may show a warning the first time. See [Signing](#signing-windows) if you want to verify or build your own.
 
 ## Repository layout
 
@@ -60,6 +60,8 @@ The release build writes:
 | Windows | `pdf-manager.exe`, `bundle/msi/*.msi`, `bundle/nsis/*-setup.exe` |
 | macOS | `bundle/macos/PDF Manager.app`, `bundle/dmg/*.dmg` |
 | Linux | `bundle/deb/*.deb`, `bundle/rpm/*.rpm`, `bundle/appimage/*.AppImage` |
+
+The installers register PDF Manager for `.pdf` files ("Open with"). The app opens a PDF given on the command line in the Reader; if the app is already running, the file opens as a new tab in that window.
 
 On the first Windows build, the Tauri CLI downloads WiX and NSIS to make the installers. This needs network access once; the app itself never does. To build only the executable, run `pnpm tauri build --no-bundle`.
 
@@ -158,6 +160,8 @@ Two kinds of tests are off by default:
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 pnpm tauri dev
   node tests/e2e/desktop-a11y.mjs <fixture dir>   # axe-core WCAG 2.1 AA audit, light/dark, en/id
   ```
+
+  `desktop-open-with.mjs` is different: it starts a built app itself, with a PDF as argument (`node tests/e2e/desktop-open-with.mjs target/release/pdf-manager.exe <fixture dir>`).
 
 ## Credits
 

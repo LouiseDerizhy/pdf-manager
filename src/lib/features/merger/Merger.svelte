@@ -328,7 +328,7 @@
 
 	function openInReader() {
 		if (!result?.file) return;
-		session.readerFile = { file: result.file, name: result.name, size: result.bytes };
+		session.readerFiles = [{ file: result.file, name: result.name, size: result.bytes }];
 		goto(resolve('/read'));
 	}
 
