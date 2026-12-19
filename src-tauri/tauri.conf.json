@@ -45,6 +45,12 @@
 		"license": "MIT",
 		"copyright": "© 2026 Louise Derizhy",
 		"publisher": "Louise Derizhy",
+		"windows": {
+			"signCommand": {
+				"cmd": "node",
+				"args": ["../scripts/sign-windows.mjs", "%1"]
+			}
+		},
 		"icon": [
 			"icons/32x32.png",
 			"icons/128x128.png",

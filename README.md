@@ -5,6 +5,7 @@ An offline desktop app to **split**, **merge**, **compress** and **read** PDF fi
 - Nothing leaves your machine: there are no network requests and no telemetry, and fonts and icons are bundled.
 - Your originals are never modified. Every result is a new file, written to a temporary file first and then renamed.
 - Every operation shows a preview of the plan (outputs, page ranges, file names) before anything is written.
+- The Reader opens several PDFs in tabs, keeps personal bookmarks and notes (on your device, never in the PDF), and has book, presentation and full-screen views. Compress results can be compared side by side with the original.
 - The interface is available in English and Bahasa Indonesia, and follows the system language and theme (light/dark) by default. Change either one in Settings.
 
 Stack: Tauri 2, Svelte 5 + SvelteKit (static), and a pure-Rust PDF engine (`crates/pdf-core`, built on `lopdf`). Rendering uses PDF.js. The full feature spec is in [docs/SPEC.md](docs/SPEC.md); progress and decisions are in [PROGRESS.md](PROGRESS.md).
@@ -51,7 +52,25 @@ The release build writes:
 
 On the first Windows build, the Tauri CLI downloads WiX and NSIS to make the installers. This needs network access once; the app itself never does. To build only the executable, run `pnpm tauri build --no-bundle`.
 
-Builds are not code-signed. Windows SmartScreen and macOS Gatekeeper will warn on first launch until signing is configured (see the Tauri distribution guides).
+### Signing (Windows)
+
+`pnpm tauri build` signs the executable and both installers through [scripts/sign-windows.mjs](scripts/sign-windows.mjs) when this machine has a code-signing certificate configured. Without one, the files are left unsigned and the build still succeeds.
+
+To configure a certificate, create `~/.pdfmanager/windows-signing.json` (or set the environment variable `PDFM_SIGN_THUMBPRINT`):
+
+```json
+{ "thumbprint": "<SHA-1 thumbprint of a code-signing certificate in your user store>" }
+```
+
+Add `"timestampUrl": "http://timestamp.digicert.com"` (or your certificate authority's server) to keep signatures valid after the certificate expires. This contacts the timestamp server during the build only.
+
+A self-signed certificate is enough to check that files were not altered. It does not stop SmartScreen warnings on other PCs; for that, buy a code-signing certificate from a certificate authority and put its thumbprint in the same file. To make one for testing (PowerShell, no admin needed):
+
+```powershell
+New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Your Name" -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)
+```
+
+macOS builds are not signed or notarized yet; Gatekeeper warns on first launch.
 
 ## Android
 
@@ -87,7 +106,23 @@ The Android project is already generated and committed in `src-tauri/gen/android
 
    APKs land in `src-tauri/gen/android/app/build/outputs/apk/`.
 
-A release APK must be signed before it installs. Configure a keystore as described in the [Tauri Android signing guide](https://tauri.app/distribute/sign/android/).
+### Signing (Android)
+
+Release builds are signed when a `keystore.properties` file exists in `src-tauri/gen/android/` (gitignored) or in `~/.pdfmanager/`:
+
+```properties
+storeFile=C:/Users/you/.pdfmanager/pdf-manager-release.jks
+keyAlias=pdfmanager
+password=<store and key password>
+```
+
+Without one, release APKs are unsigned and will not install. To create a key:
+
+```bash
+keytool -genkeypair -keystore pdf-manager-release.jks -storetype PKCS12 -alias pdfmanager -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Back up the `.jks` file and its password somewhere safe. Every update of the app must be signed with the same key; if it is lost, an installed app can never be updated.
 
 On Android, files are opened and saved through the system picker (Storage Access Framework). Output always goes to a folder you choose, because Android does not give access to the folder of an opened file.
 
