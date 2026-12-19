@@ -123,6 +123,17 @@
 			(f) => f[0] && !running && open(f[0]),
 			(over) => (dragging = over)
 		).then((u) => (off = u));
+		// Reader "Split from page N": open the file cut before that page.
+		const handed = session.splitFile;
+		if (handed) {
+			session.splitFile = null;
+			void open(handed.file).then(() => {
+				if (handed.from > 1 && info && handed.from <= info.pageCount) {
+					modeName = 'cutAfter';
+					inputs.cutAfter = String(handed.from - 1);
+				}
+			});
+		}
 		return () => off?.();
 	});
 

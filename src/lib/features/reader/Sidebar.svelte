@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import type { PDFDocumentProxy } from 'pdfjs-dist';
-	import { ChevronRight } from '@lucide/svelte';
+	import { BookmarkCheck, ChevronRight, Trash2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { FileRef } from '#lib/ipc/types.ts';
 	import { thumbnail } from '#lib/pdf/loader.ts';
 	import type { SidebarKind } from '#lib/prefs.svelte.ts';
 	import { SegmentedControl } from '#lib/ui/index.ts';
+	import type { Mark } from './marks.ts';
 	import { flattenOutline, resolveOutline, type OutlineNode } from './outline.ts';
 
 	interface Props {
@@ -16,12 +17,18 @@
 		kind: Exclude<SidebarKind, null>;
 		/** Page width / height of page 1, used for thumbnail placeholders. */
 		aspect: number;
+		/** Personal bookmarks of this file, sorted by page. */
+		marks: Mark[];
 		onkind: (k: Exclude<SidebarKind, null>) => void;
 		ongo: (page: number) => void;
 		ondest: (dest: unknown) => void;
+		onnote: (page: number, text: string) => void;
+		onunmark: (page: number) => void;
 	}
 
-	let { file, doc, page, kind, aspect, onkind, ongo, ondest }: Props = $props();
+	let { file, doc, page, kind, aspect, marks, onkind, ongo, ondest, onnote, onunmark }: Props =
+		$props();
+	const markedPages = $derived(new Set(marks.map((m) => m.page)));
 
 	const THUMB_W = 120;
 	const pages = $derived(Array.from({ length: doc.numPages }, (_, i) => i + 1));
@@ -114,7 +121,8 @@
 			value={kind}
 			options={[
 				{ value: 'thumbs', label: t().reader.tabPages },
-				{ value: 'outline', label: t().reader.tabContents }
+				{ value: 'outline', label: t().reader.tabContents },
+				{ value: 'marks', label: t().reader.tabMarks }
 			]}
 			onchange={onkind}
 		/>
@@ -128,17 +136,55 @@
 						type="button"
 						class="thumb"
 						aria-current={n === page ? 'page' : undefined}
-						aria-label={t().reader.pageN(n)}
+						aria-label={markedPages.has(n) ? t().reader.pageMarked(n) : t().reader.pageN(n)}
 						onclick={() => ongo(n)}
 					>
 						<span class="paper" style:aspect-ratio={aspect} use:lazy={n}>
 							{#if urls[n]}<img src={urls[n]} alt="" />{/if}
 						</span>
 						<span class="num">{n}</span>
+						{#if markedPages.has(n)}
+							<span class="flag" aria-hidden="true"><BookmarkCheck size={14} /></span>
+						{/if}
 					</button>
 				</li>
 			{/each}
 		</ol>
+	{:else if kind === 'marks'}
+		<div class="marks">
+			{#if marks.length}
+				<ol>
+					{#each marks as m (m.page)}
+						<li class:here={m.page === page}>
+							<div class="mark-head">
+								<button type="button" class="mark-go" onclick={() => ongo(m.page)}>
+									{t().reader.pageN(m.page)}
+								</button>
+								<button
+									type="button"
+									class="mark-x"
+									aria-label={t().reader.removeMark(m.page)}
+									title={t().reader.removeMark(m.page)}
+									onclick={() => onunmark(m.page)}
+								>
+									<Trash2 size={14} />
+								</button>
+							</div>
+							<textarea
+								class="note-field"
+								rows="2"
+								aria-label={t().reader.noteFor(m.page)}
+								placeholder={t().reader.notePlaceholder}
+								value={m.note}
+								oninput={(e) => onnote(m.page, e.currentTarget.value)}></textarea>
+						</li>
+					{/each}
+				</ol>
+			{:else}
+				<p class="note">{t().reader.noMarks}</p>
+			{/if}
+			<p class="note local">{t().reader.marksLocal}</p>
+		</div>
 	{:else if outline === null}
 		<p class="note">{t().reader.readingToc}</p>
 	{:else if !outline.length}
@@ -188,7 +234,7 @@
 	.side {
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
-		width: 220px;
+		width: 260px;
 		min-height: 0;
 		border-right: var(--border-w) solid var(--border);
 		background: var(--bg);
@@ -198,7 +244,14 @@
 		border-bottom: var(--border-w) solid var(--border);
 	}
 	.tabs :global(.seg) {
+		display: flex;
 		width: 100%;
+	}
+	/* Three tabs share the width; tighter padding keeps each label on one line. */
+	.tabs :global(.seg button) {
+		flex: 1 1 auto;
+		padding-inline: var(--space-2);
+		white-space: nowrap;
 	}
 	.note {
 		padding: var(--space-4);
@@ -245,6 +298,101 @@
 	}
 	.num {
 		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+	}
+	.thumb {
+		position: relative;
+	}
+	.flag {
+		position: absolute;
+		top: var(--space-2);
+		right: var(--space-3);
+		display: grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		border-radius: var(--radius-sheet);
+		background: var(--fg);
+		color: var(--bg);
+	}
+
+	/* ---- bookmarks and notes ------------------------------------------------- */
+	.marks {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		overflow-y: auto;
+	}
+	.marks ol {
+		display: grid;
+		gap: var(--space-1);
+		margin: 0;
+		padding: var(--space-3);
+		list-style: none;
+	}
+	.marks li {
+		display: grid;
+		gap: var(--space-1);
+		padding: var(--space-2);
+		border: var(--border-w) solid var(--border);
+		border-radius: var(--radius);
+		background: var(--bg);
+	}
+	.marks li.here {
+		border: var(--border-w-strong) solid var(--border-strong);
+	}
+	.mark-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.mark-go {
+		padding: 2px 0;
+		border: 0;
+		background: none;
+		color: var(--fg);
+		font-family: var(--font-mono);
+		font-size: var(--text-sm);
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.mark-go:hover {
+		text-decoration: underline;
+	}
+	.mark-x {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sheet);
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.mark-x:hover {
+		background: var(--fg);
+		color: var(--bg);
+	}
+	.note-field {
+		width: 100%;
+		min-height: 2.6em;
+		padding: var(--space-1) var(--space-2);
+		border: var(--border-w) solid var(--border);
+		border-radius: var(--radius-sheet);
+		background: var(--surface);
+		color: var(--fg);
+		font: inherit;
+		font-size: var(--text-sm);
+		line-height: 1.4;
+		resize: vertical;
+	}
+	.note-field::placeholder {
+		color: var(--muted);
+	}
+	.note.local {
+		margin-top: auto;
 		font-size: var(--text-xs);
 	}
 	.thumb[aria-current='page'] {

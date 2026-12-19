@@ -28,6 +28,10 @@
 	--night-ink: #e6e6e6;
 	--night-find-hit: rgb(255 255 255 / 0.3);
 	--night-find-current: rgb(255 255 255 / 0.6);
+	/* Presentation: a dark room in both themes, with light controls on top. */
+	--stage: #000000;
+	--stage-fg: #ffffff;
+	--stage-muted: #a3a3a3;
 
 	--font-sans: 'Archivo Variable', system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;

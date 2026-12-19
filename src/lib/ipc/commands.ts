@@ -42,6 +42,7 @@ export const previewNames = (text: string, outputs: OutputInfo[], ctx: NamingCon
 	invoke<NamingResult>('preview_names', { text, outputs, ctx });
 export const cancelJob = (jobId: number) => invoke<boolean>('cancel_job', { jobId });
 export const revealFile = (file: FileRef) => invoke<void>('reveal_file', { file });
+export const setFullscreen = (on: boolean) => invoke<void>('set_fullscreen', { on });
 
 export interface SplitGroupsArgs {
 	input: FileRef;

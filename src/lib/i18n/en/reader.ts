@@ -27,7 +27,31 @@ export const reader = {
 	find: 'Find in document (Ctrl+F)',
 	findFromBook: 'Find in document (leaves book view)',
 	openAnother: 'Open another PDF',
-	closeDoc: 'Close document',
+	closeDoc: 'Close document (Ctrl+W)',
+	// Tabs
+	tabs: 'Open documents',
+	closeTabN: (name: string) => `Close ${name}`,
+	// Bookmarks and notes
+	bookmark: 'Bookmark this page (Ctrl+D)',
+	unbookmark: 'Remove bookmark from this page (Ctrl+D)',
+	tabMarks: 'Bookmarks',
+	noMarks: 'No bookmarks yet. Press Ctrl+D or the bookmark button to mark the page you are on.',
+	marksLocal: 'Bookmarks and notes are saved on this device, not in the PDF.',
+	noteFor: (n: number) => `Note for page ${n}`,
+	notePlaceholder: 'Add a note',
+	removeMark: (n: number) => `Remove bookmark on page ${n}`,
+	// Presentation and full screen
+	more: 'More actions',
+	present: 'Present (F5)',
+	presentRegion: (name: string) => `Presentation: ${name}`,
+	presentHint: 'Click, Space or → for the next page. Esc ends.',
+	exitPresent: 'End presentation (Esc)',
+	fullscreen: 'Full screen (F11)',
+	exitFullscreen: 'Exit full screen (F11)',
+	// Quick actions
+	splitFrom: (n: number) => (n > 1 ? `Split from page ${n}` : 'Split this PDF'),
+	sendToMerge: 'Send to Merge',
+	compressThis: 'Compress this PDF',
 	position: 'Position in document',
 	findPlaceholder: 'Find in document',
 	prevMatch: 'Previous match (Shift+Enter)',
@@ -46,6 +70,17 @@ export const reader = {
 		book: 'Book'
 	},
 	zoomPresets: { auto: 'Auto', 'page-width': 'Fit width', 'page-fit': 'Fit page' },
+	// Compare (Compress results)
+	compare: {
+		title: 'Compare',
+		region: (name: string) => `Compare original and compressed: ${name}`,
+		original: 'Original',
+		compressed: 'Compressed',
+		close: 'Close comparison (Esc)',
+		synced: 'Both sides scroll and zoom together.',
+		opening: 'Opening both files…',
+		failed: 'One of the files could not be opened.'
+	},
 	// Recent
 	recent: 'Recent',
 	removeRecent: (name: string) => `Remove ${name} from recent`,
@@ -54,11 +89,12 @@ export const reader = {
 	today: 'Today',
 	yesterday: 'Yesterday',
 	// Sidebar
-	sidebarRegion: 'Pages and contents',
+	sidebarRegion: 'Pages, contents and bookmarks',
 	sidebar: 'Sidebar',
 	tabPages: 'Pages',
 	tabContents: 'Contents',
 	pageN: (n: number) => `Page ${n}`,
+	pageMarked: (n: number) => `Page ${n}, bookmarked`,
 	readingToc: 'Reading the table of contents…',
 	noToc: 'This PDF has no table of contents. Use Pages, or search with Ctrl+F.',
 	expand: 'Expand',

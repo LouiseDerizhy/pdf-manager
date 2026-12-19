@@ -4,6 +4,14 @@
 import * as cmd from '#lib/ipc/commands.ts';
 import type { DirRef, FileRef } from '#lib/ipc/types.ts';
 import { detectPlatform } from '#lib/platform/index.ts';
+import {
+	marksFor,
+	removeMark,
+	setNote,
+	toggleMark,
+	type Mark,
+	type MarkSet
+} from '#lib/features/reader/marks.ts';
 
 export interface RecentFile {
 	file: FileRef;
@@ -17,7 +25,7 @@ export interface RecentFile {
 
 export type ScrollKind = 'continuous' | 'single';
 export type SpreadKind = 'none' | 'spread' | 'cover';
-export type SidebarKind = 'thumbs' | 'outline' | null;
+export type SidebarKind = 'thumbs' | 'outline' | 'marks' | null;
 
 export interface ReaderPrefs {
 	scroll: ScrollKind;
@@ -34,12 +42,15 @@ export interface Prefs {
 	recent: RecentFile[];
 	outputDirs: Record<string, DirRef>;
 	reader: ReaderPrefs;
+	/** Personal bookmarks and notes per file (SPEC R9). */
+	marks: MarkSet[];
 }
 
 export const MAX_RECENT = 20;
 
 export const defaultPrefs = (): Prefs => ({
 	recent: [],
+	marks: [],
 	outputDirs: {},
 	reader: {
 		scroll: 'continuous',
@@ -85,6 +96,7 @@ class PrefsStore {
 		const d = defaultPrefs();
 		this.data = {
 			recent: Array.isArray(raw.recent) ? raw.recent : d.recent,
+			marks: Array.isArray(raw.marks) ? raw.marks : d.marks,
 			outputDirs: raw.outputDirs && typeof raw.outputDirs === 'object' ? raw.outputDirs : {},
 			reader: { ...d.reader, ...(raw.reader ?? {}) }
 		};
@@ -154,6 +166,22 @@ class PrefsStore {
 			'recent',
 			this.data.recent.filter((r) => !sameFile(r.file, file))
 		);
+	}
+
+	marksFor(file: FileRef): Mark[] {
+		return marksFor(this.data.marks, file);
+	}
+
+	toggleMark(file: FileRef, page: number) {
+		this.set('marks', toggleMark(this.data.marks, file, page, Date.now()));
+	}
+
+	setNote(file: FileRef, page: number, note: string) {
+		this.set('marks', setNote(this.data.marks, file, page, note, Date.now()));
+	}
+
+	removeMark(file: FileRef, page: number) {
+		this.set('marks', removeMark(this.data.marks, file, page));
 	}
 
 	setReader(patch: Partial<ReaderPrefs>) {

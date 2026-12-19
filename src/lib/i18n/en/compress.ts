@@ -74,6 +74,8 @@ export const compress = {
 	colSaved: 'Saved',
 	colNotes: 'Notes',
 	notSaved: '; not saved: a file with that name exists',
+	compare: 'Compare',
+	compareWith: (name: string) => `Compare ${name} with the original`,
 	open: 'Open',
 	// Sentences built in state.ts
 	skipped: {

@@ -12,4 +12,5 @@ export { default as Dialog } from './Dialog.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as Table } from './Table.svelte';
 export { default as PageHeader } from './PageHeader.svelte';
+export { default as Menu, type MenuItem } from './Menu.svelte';
 export { toasts } from './toasts.svelte.ts';

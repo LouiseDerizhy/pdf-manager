@@ -39,4 +39,25 @@ describe('reader shortcuts', () => {
 		expect(k('x')).toBeNull();
 		expect(k('x', { ctrl: true })).toBeNull();
 	});
+
+	it('maps bookmarks, tabs, presentation and fullscreen', () => {
+		expect(k('d', { ctrl: true })).toEqual({ do: 'mark' });
+		expect(k('Tab', { ctrl: true })).toEqual({ do: 'tab', dir: 1 });
+		expect(k('Tab', { ctrl: true, shift: true })).toEqual({ do: 'tab', dir: -1 });
+		expect(k('PageDown', { ctrl: true })).toEqual({ do: 'tab', dir: 1 });
+		expect(k('PageUp', { ctrl: true })).toEqual({ do: 'tab', dir: -1 });
+		expect(k('w', { ctrl: true })).toEqual({ do: 'closeTab' });
+		expect(k('F5')).toEqual({ do: 'present' });
+		expect(k('F11', { typing: true })).toEqual({ do: 'fullscreen' });
+	});
+
+	it('turns pages with Space, Enter and Backspace only while presenting', () => {
+		expect(k(' ')).toBeNull();
+		expect(k('Enter')).toBeNull();
+		expect(k(' ', { presenting: true })).toEqual({ do: 'next' });
+		expect(k(' ', { presenting: true, shift: true })).toEqual({ do: 'prev' });
+		expect(k('Enter', { presenting: true })).toEqual({ do: 'next' });
+		expect(k('Backspace', { presenting: true })).toEqual({ do: 'prev' });
+		expect(k(' ', { presenting: true, typing: true })).toBeNull();
+	});
 });

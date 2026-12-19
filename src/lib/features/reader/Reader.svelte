@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import type { PDFDocumentProxy } from 'pdfjs-dist';
 	import {
+		Bookmark,
+		BookmarkCheck,
 		BookDown,
 		ChevronDown,
 		ChevronLeft,
 		ChevronRight,
 		ChevronUp,
 		CircleAlert,
+		Ellipsis,
 		FolderOpen,
 		Moon,
 		PanelLeft,
@@ -16,19 +21,31 @@
 		ZoomIn,
 		ZoomOut
 	} from '@lucide/svelte';
+	import * as cmd from '#lib/ipc/commands.ts';
 	import { errorMessage } from '#lib/ipc/errors.ts';
 	import type { PickedFile } from '#lib/ipc/types.ts';
 	import { closePdf, fileKey, openPdf, pinPdf } from '#lib/pdf/loader.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
-	import { files } from '#lib/platform/index.ts';
+	import { detectPlatform, files } from '#lib/platform/index.ts';
 	import { prefs, type RecentFile, type ScrollKind, type SpreadKind } from '#lib/prefs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { Button, Dropzone, IconButton, PageHeader, TextField, toasts } from '#lib/ui/index.ts';
+	import {
+		Button,
+		Dropzone,
+		IconButton,
+		Menu,
+		PageHeader,
+		TextField,
+		toasts,
+		type MenuItem
+	} from '#lib/ui/index.ts';
 	import Recent from './Recent.svelte';
 	import Sidebar from './Sidebar.svelte';
 	import Book from './book/Book.svelte';
 	import SaveBookDialog from './book/SaveBookDialog.svelte';
 	import { readerAction } from './keys.ts';
+	import { marksInRange } from './marks.ts';
+	import { closeTab, openTab, cycleTab, type Tabs } from './tabs.ts';
 	import { destPage } from './outline.ts';
 	import { createViewer, type FindResult, type Viewer } from './viewer.ts';
 	import {
@@ -69,7 +86,13 @@
 	const sidebarShown = $derived(!!doc && (narrow ? overlayOpen : rp.sidebar !== null));
 	const sidebarKind = $derived(rp.sidebar ?? 'thumbs');
 	const viewMode = $derived(modeOf(rp.scroll, rp.spread, rp.book));
-	const book = $derived(rp.book);
+	// ---- presentation and full screen (SPEC R8) --------------------------------
+	let presenting = $state(false);
+	let full = $state(false);
+	/** Presentation: the controls fade out while the pointer is still. */
+	let idle = $state(false);
+	/** Presentation shows PDF.js pages fitted one at a time, also when book view is on. */
+	const book = $derived(rp.book && !presenting);
 	let bookView = $state<ReturnType<typeof Book> | null>(null);
 	let saveBookOpen = $state(false);
 	/** Night page colours from the theme tokens (PDF.js and book view take them as values). */
@@ -89,10 +112,17 @@
 	let pageInput = $state<HTMLInputElement | null>(null);
 	let pageText = $state('1');
 
+	// ---- tabs (SPEC R11) and bookmarks (R9) ------------------------------------
+	const tabs = $derived(session.readerTabs);
+	const marks = $derived(
+		current && pageCount ? marksInRange(prefs.marksFor(current.file), pageCount) : []
+	);
+	const marked = $derived(marks.some((m) => m.page === page));
+
 	onMount(() => {
 		let off: (() => void) | undefined;
 		gw.onDrop(
-			(f) => f[0] && void open(f[0]),
+			(f) => f.length && void open(f),
 			(over) => (dragging = over)
 		).then((u) => (off = u));
 		const mq = matchMedia('(max-width: 720px)');
@@ -103,48 +133,114 @@
 			const handed = session.readerFile;
 			if (handed) {
 				session.readerFile = null;
-				void open(handed);
+				void open([handed]);
+			} else if (session.readerTabs.active >= 0) {
+				void show(session.readerTabs);
 			}
 		});
 		return () => {
 			off?.();
 			mq.removeEventListener('change', onMq);
-			release();
+			release(false);
+			if (session.immersive) void windowFullscreen(false);
+			session.immersive = false;
 		};
 	});
 
-	/** Drop the open document and its viewer. */
-	function release() {
+	/**
+	 * Drop the shown document and its viewer. Switching tabs keeps the parsed document
+	 * in the loader's small cache (`close` false), so switching back is quick.
+	 */
+	function release(close = true) {
 		viewer?.destroy();
 		viewer = null;
 		if (current) {
 			pinPdf(current.file, false);
-			closePdf(fileKey(current.file));
+			if (close) closePdf(fileKey(current.file));
 		}
 		doc = null;
 	}
 
 	async function pick() {
 		try {
-			const picked = await gw.pickPdfs(false);
-			if (picked[0]) await open(picked[0]);
+			const picked = await gw.pickPdfs(true);
+			if (picked.length) await open(picked);
 		} catch (e) {
 			toasts.push('error', errorMessage(e));
 		}
 	}
 
-	async function open(file: PickedFile) {
-		if (current && fileKey(current.file) === fileKey(file.file) && doc) return;
-		release();
-		current = file;
+	/** Open files as tabs (or switch to them when open already); the first one is shown. */
+	async function open(list: PickedFile[]) {
+		if (!list.length) return;
+		let next = session.readerTabs;
+		for (const f of list) next = openTab(next, f);
+		const first = next.list.findIndex((t) => fileKey(t.file.file) === fileKey(list[0]!.file));
+		await show({ ...next, active: first });
+	}
+
+	/** Make `next` the tab state and load its shown tab, unless it is shown already. */
+	async function show(next: Tabs) {
+		session.readerTabs = next;
+		const tab = next.list[next.active];
+		if (!tab) {
+			release();
+			current = null;
+			return;
+		}
+		if (current && fileKey(current.file) === fileKey(tab.file.file) && (doc || loading)) return;
+		remember();
+		release(false);
+		current = tab.file;
 		failure = null;
-		needsPassword = false;
-		password = '';
+		needsPassword = !!tab.password;
+		password = tab.password ?? '';
 		passwordError = null;
 		findOpen = false;
 		query = '';
 		found = null;
 		await load();
+	}
+
+	function closeTabAt(i: number) {
+		const tab = session.readerTabs.list[i];
+		if (!tab) return;
+		if (i === session.readerTabs.active) {
+			remember();
+			release();
+			current = null;
+		} else {
+			closePdf(fileKey(tab.file.file));
+		}
+		void show(closeTab(session.readerTabs, i));
+	}
+
+	/** Forget the tab of a file that could not be opened (or whose unlock was cancelled). */
+	function dropTab(file: PickedFile) {
+		const i = session.readerTabs.list.findIndex((t) => fileKey(t.file.file) === fileKey(file.file));
+		if (i >= 0) session.readerTabs = closeTab(session.readerTabs, i);
+	}
+
+	function switchTab(to: number, focusTab = false) {
+		void show({ ...session.readerTabs, active: to }).then(() => {
+			if (focusTab) document.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus();
+		});
+	}
+
+	function tabKey(e: KeyboardEvent, i: number) {
+		const n = session.readerTabs.list.length;
+		let to: number;
+		if (e.key === 'ArrowRight') to = (i + 1) % n;
+		else if (e.key === 'ArrowLeft') to = (i - 1 + n) % n;
+		else if (e.key === 'Home') to = 0;
+		else if (e.key === 'End') to = n - 1;
+		else if (e.key === 'Delete') {
+			e.preventDefault();
+			closeTabAt(i);
+			return;
+		} else return;
+		e.preventDefault();
+		switchTab(to, true);
 	}
 
 	async function load() {
@@ -159,6 +255,16 @@
 			const vp = first.getViewport({ scale: 1 });
 			aspect = vp.width / vp.height;
 			doc = d;
+			if (needsPassword && password) {
+				const i = session.readerTabs.list.findIndex(
+					(t) => fileKey(t.file.file) === fileKey(file.file)
+				);
+				if (i >= 0) {
+					const list = [...session.readerTabs.list];
+					list[i] = { ...list[i]!, password };
+					session.readerTabs = { ...session.readerTabs, list };
+				}
+			}
 			needsPassword = false;
 			passwordError = null;
 			const seen = prefs.recentFor(file.file);
@@ -183,6 +289,7 @@
 						: t().reader.unreadable(file.name)
 				};
 				current = null;
+				dropTab(file);
 			}
 		} finally {
 			loading = false;
@@ -202,13 +309,19 @@
 	}
 
 	function closeDoc() {
-		remember();
-		release();
+		closeTabAt(session.readerTabs.active);
+	}
+
+	function cancelUnlock() {
+		if (current) dropTab(current);
 		current = null;
+		needsPassword = false;
+		// Back to the tab that was shown before, if any.
+		if (session.readerTabs.active >= 0) void show(session.readerTabs);
 	}
 
 	function openRecent(r: RecentFile) {
-		void open({ file: r.file, name: r.name, size: r.size });
+		void open([{ file: r.file, name: r.name, size: r.size }]);
 	}
 
 	// ---- viewer lifecycle -----------------------------------------------------
@@ -228,10 +341,7 @@
 			pageColors: night ? nightColors() : null,
 			events: {
 				onReady() {
-					const r = prefs.data.reader;
-					v.setScroll(r.scroll);
-					v.setSpread(r.spread);
-					v.setZoom(r.zoom || 'auto');
+					applyView(v);
 					v.goTo(startAt);
 				},
 				onPage(n) {
@@ -262,6 +372,124 @@
 			if (v && findOpen && query) v.find(query, {});
 		});
 	});
+
+	// ---- presentation and full screen -------------------------------------------
+	/** Layout and zoom: the saved ones, or one fitted page at a time while presenting. */
+	function applyView(v: Viewer) {
+		if (presenting) {
+			v.setScroll('single');
+			v.setSpread('none');
+			v.setZoom('page-fit');
+			return;
+		}
+		const r = prefs.data.reader;
+		v.setScroll(r.scroll);
+		v.setSpread(r.spread);
+		v.setZoom(r.zoom || 'auto');
+	}
+
+	const tauri = detectPlatform() !== 'browser';
+	/** The window itself goes full screen (desktop); the browser build uses the DOM API. */
+	async function windowFullscreen(on: boolean) {
+		try {
+			if (tauri) await cmd.setFullscreen(on);
+			else if (on) await document.documentElement.requestFullscreen();
+			else if (document.fullscreenElement) await document.exitFullscreen();
+		} catch (e) {
+			if (on) toasts.push('error', errorMessage(e));
+		}
+	}
+
+	function syncImmersive() {
+		const on = full || presenting;
+		if (on !== session.immersive) void windowFullscreen(on);
+		session.immersive = on;
+	}
+
+	async function startPresenting() {
+		if (presenting || !doc) return;
+		if (findOpen) closeFind();
+		overlayOpen = false;
+		presenting = true;
+		syncImmersive();
+		wakeControls();
+		await tick();
+		if (viewer) {
+			applyView(viewer);
+			viewer.goTo(page);
+		}
+		focusPages();
+	}
+
+	async function stopPresenting() {
+		if (!presenting) return;
+		presenting = false;
+		syncImmersive();
+		await tick();
+		if (viewer) {
+			applyView(viewer);
+			viewer.goTo(page);
+		}
+		focusPages();
+	}
+
+	function toggleFull() {
+		full = !full;
+		syncImmersive();
+	}
+
+	let idleTimer: ReturnType<typeof setTimeout> | undefined;
+	function wakeControls() {
+		idle = false;
+		clearTimeout(idleTimer);
+		idleTimer = setTimeout(() => (idle = true), 2500);
+	}
+
+	/** Presentation: a click on the left third goes back, anywhere else goes on. */
+	function presentClick(e: MouseEvent) {
+		if (!presenting) return;
+		const t = e.target as HTMLElement;
+		if (t.closest('a, button') || String(getSelection() ?? '')) return;
+		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		step(e.clientX - box.left < box.width / 3 ? -1 : 1);
+	}
+
+	// ---- bookmarks and quick actions -------------------------------------------
+	function toggleMark() {
+		if (current) prefs.toggleMark(current.file, page);
+	}
+
+	function splitHere() {
+		if (!current) return;
+		session.splitFile = { file: current, from: page };
+		goto(resolve('/split'));
+	}
+
+	function sendToMerge() {
+		if (!current) return;
+		const key = fileKey(current.file);
+		session.mergeFiles = [...session.mergeFiles.filter((f) => fileKey(f.file) !== key), current];
+		goto(resolve('/merge'));
+	}
+
+	function compressThis() {
+		if (!current) return;
+		session.compressFiles = [current];
+		goto(resolve('/compress'));
+	}
+
+	const moreItems = $derived<MenuItem[]>([
+		// The toolbar has no room for this button on narrow screens.
+		...(narrow ? [{ label: t().reader.openAnother, onselect: () => void pick() }] : []),
+		{ label: t().reader.present, onselect: () => void startPresenting(), divider: narrow },
+		{
+			label: full ? t().reader.exitFullscreen : t().reader.fullscreen,
+			onselect: toggleFull
+		},
+		{ label: t().reader.splitFrom(page), onselect: splitHere, divider: true },
+		{ label: t().reader.sendToMerge, onselect: sendToMerge },
+		{ label: t().reader.compressThis, onselect: compressThis }
+	]);
 
 	// ---- actions --------------------------------------------------------------
 	function go(n: number) {
@@ -386,11 +614,17 @@
 			ctrl: e.ctrlKey || e.metaKey,
 			shift: e.shiftKey,
 			alt: e.altKey,
-			typing
+			typing,
+			presenting
 		});
 		if (!act) return;
+		if (presenting) wakeControls();
 		// Leave focused buttons and selects alone for keys they use themselves.
-		if (!typing && t?.closest('[role="radiogroup"], select, [role="tree"]') && act.do !== 'find')
+		if (
+			!typing &&
+			t?.closest('[role="radiogroup"], select, [role="tree"], [role="tablist"], [role="menu"]') &&
+			act.do !== 'find'
+		)
 			return;
 		switch (act.do) {
 			case 'prev':
@@ -424,9 +658,30 @@
 				setZoom('auto');
 				break;
 			case 'escape':
-				if (findOpen) closeFind();
+				if (presenting) void stopPresenting();
+				else if (findOpen) closeFind();
 				else if (overlayOpen) overlayOpen = false;
+				else if (full) toggleFull();
 				else return;
+				break;
+			case 'mark':
+				toggleMark();
+				break;
+			case 'tab': {
+				const to = cycleTab(session.readerTabs, act.dir);
+				if (to >= 0 && to !== session.readerTabs.active) switchTab(to);
+				break;
+			}
+			case 'closeTab':
+				closeDoc();
+				break;
+			case 'present':
+				if (presenting) void stopPresenting();
+				else void startPresenting();
+				break;
+			case 'fullscreen':
+				if (presenting) void stopPresenting();
+				else toggleFull();
 				break;
 		}
 		e.preventDefault();
@@ -436,7 +691,7 @@
 	function wheelZoom(node: HTMLElement) {
 		let saveTimer: ReturnType<typeof setTimeout> | undefined;
 		const onWheel = (e: WheelEvent) => {
-			if (!(e.ctrlKey || e.metaKey) || !viewer) return;
+			if (!(e.ctrlKey || e.metaKey) || !viewer || presenting) return;
 			e.preventDefault();
 			const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
 			const factor = Math.exp(-Math.max(-100, Math.min(100, dy)) / 300);
@@ -500,7 +755,46 @@
 <svelte:window {onkeydown} />
 
 {#if doc && current}
-	<section class="reader" class:night={rp.night} aria-label={t().reader.region(current.name)}>
+	<section
+		class="reader"
+		class:night={rp.night}
+		class:presenting
+		class:idle={presenting && idle}
+		aria-label={presenting
+			? t().reader.presentRegion(current.name)
+			: t().reader.region(current.name)}
+	>
+		{#if tabs.list.length > 1 && !presenting}
+			<div class="tabbar" role="tablist" aria-label={t().reader.tabs}>
+				{#each tabs.list as tab, i (fileKey(tab.file.file))}
+					<div class="tab" class:on={i === tabs.active} role="presentation">
+						<button
+							type="button"
+							role="tab"
+							aria-keyshortcuts="Delete"
+							data-tab={i}
+							aria-selected={i === tabs.active}
+							tabindex={i === tabs.active ? 0 : -1}
+							title={tab.file.name}
+							onclick={() => i !== tabs.active && switchTab(i)}
+							onkeydown={(e) => tabKey(e, i)}
+						>
+							{tab.file.name}
+						</button>
+						<button
+							type="button"
+							class="tab-x"
+							tabindex="-1"
+							aria-hidden="true"
+							title={t().reader.closeTabN(tab.file.name)}
+							onclick={() => closeTabAt(i)}
+						>
+							<X size={14} />
+						</button>
+					</div>
+				{/each}
+			</div>
+		{/if}
 		<header class="bar">
 			<div class="group">
 				<IconButton
@@ -551,9 +845,14 @@
 						<BookDown />
 					</IconButton>
 				{:else}
-					<IconButton label={t().reader.zoomOut} onclick={() => zoomBy(-1)}><ZoomOut /></IconButton>
+					<!-- Narrow screens zoom with two fingers; the toolbar keeps to one row. -->
+					<span class="wide-only">
+						<IconButton label={t().reader.zoomOut} onclick={() => zoomBy(-1)}>
+							<ZoomOut />
+						</IconButton>
+					</span>
 					<select
-						class="pick zoom"
+						class="pick zoom wide-only"
 						aria-label={t().reader.zoom}
 						value={scaleValue}
 						onchange={onZoomField}
@@ -562,7 +861,9 @@
 							<option value={z.value}>{z.label}</option>
 						{/each}
 					</select>
-					<IconButton label={t().reader.zoomIn} onclick={() => zoomBy(1)}><ZoomIn /></IconButton>
+					<span class="wide-only">
+						<IconButton label={t().reader.zoomIn} onclick={() => zoomBy(1)}><ZoomIn /></IconButton>
+					</span>
 				{/if}
 				<span class="sep" aria-hidden="true"></span>
 				<select
@@ -583,13 +884,23 @@
 					<Moon />
 				</IconButton>
 				<IconButton
+					label={marked ? t().reader.unbookmark : t().reader.bookmark}
+					pressed={marked}
+					onclick={toggleMark}
+				>
+					{#if marked}<BookmarkCheck />{:else}<Bookmark />{/if}
+				</IconButton>
+				<IconButton
 					label={book ? t().reader.findFromBook : t().reader.find}
 					pressed={findOpen}
 					onclick={() => (book ? findFromBook() : findOpen ? closeFind() : openFind())}
 				>
 					<Search />
 				</IconButton>
-				<IconButton label={t().reader.openAnother} onclick={pick}><FolderOpen /></IconButton>
+				<span class="wide-only">
+					<IconButton label={t().reader.openAnother} onclick={pick}><FolderOpen /></IconButton>
+				</span>
+				<Menu label={t().reader.more} items={moreItems}><Ellipsis /></Menu>
 				<IconButton label={t().reader.closeDoc} onclick={closeDoc}><X /></IconButton>
 			</div>
 			<div
@@ -603,7 +914,7 @@
 			></div>
 		</header>
 
-		{#if findOpen}
+		{#if findOpen && !presenting}
 			<div class="find" role="search">
 				<label class="findbox">
 					<Search size={16} aria-hidden="true" />
@@ -645,17 +956,20 @@
 		{/if}
 
 		<div class="body">
-			{#if sidebarShown}
+			{#if sidebarShown && !presenting}
 				<div class="sidebar" class:overlay={narrow}>
 					<Sidebar
 						file={current.file}
 						{doc}
 						{page}
 						{aspect}
+						{marks}
 						kind={sidebarKind}
 						onkind={(k) => prefs.setReader({ sidebar: k })}
 						ongo={(n) => fromSidebar(() => go(n))}
 						ondest={(d) => fromSidebar(() => void goToDest(d))}
+						onnote={(n, text) => current && prefs.setNote(current.file, n, text)}
+						onunmark={(n) => current && prefs.removeMark(current.file, n)}
 					/>
 				</div>
 				{#if narrow}
@@ -685,7 +999,14 @@
 					{/key}
 				</div>
 			{:else}
-				<div class="stage" use:wheelZoom>
+				<!-- svelte-ignore a11y_click_events_have_key_events (presentation keys are handled on the window) -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div
+					class="stage"
+					use:wheelZoom
+					onclick={presentClick}
+					onpointermove={() => presenting && wakeControls()}
+				>
 					<!-- PDF.js requires an absolutely positioned scroll container. -->
 					<div
 						class="scroller pdfjs-host"
@@ -696,6 +1017,15 @@
 					>
 						<div class="pdfViewer" bind:this={viewerEl}></div>
 					</div>
+				</div>
+			{/if}
+			{#if presenting}
+				<div class="present-ui">
+					<p class="present-hint">{t().reader.presentHint}</p>
+					<p class="present-page" aria-live="polite">{page} / {pageCount}</p>
+					<IconButton label={t().reader.exitPresent} onclick={() => void stopPresenting()}>
+						<X />
+					</IconButton>
 				</div>
 			{/if}
 		</div>
@@ -724,7 +1054,7 @@
 				/>
 				<div class="row">
 					<Button type="submit" disabled={!password || loading}>{t().common.unlock}</Button>
-					<Button variant="ghost" onclick={() => ((current = null), (needsPassword = false))}>
+					<Button variant="ghost" onclick={cancelUnlock}>
 						{t().common.cancel}
 					</Button>
 				</div>
@@ -756,10 +1086,7 @@
 				action={t().reader.openPdf}
 				active={dragging}
 				onpick={pick}
-				ondropfiles={(fs) => {
-					const [f] = gw.adoptDroppedFiles(fs);
-					if (f) void open(f);
-				}}
+				ondropfiles={(fs) => void open(gw.adoptDroppedFiles(fs))}
 			/>
 			<Recent
 				items={prefs.data.recent}
@@ -807,13 +1134,82 @@
 		position: absolute;
 		inset: 0;
 		display: grid;
-		grid-template-rows: auto auto minmax(0, 1fr);
+		grid-template-rows: auto auto auto minmax(0, 1fr);
 		background: var(--desk);
 	}
+
+	/* ---- tabs: paper tabs on the desk, the shown one joins the toolbar ------ */
+	.tabbar {
+		grid-row: 1;
+		display: flex;
+		gap: var(--space-1);
+		padding: var(--space-2) var(--space-3) 0;
+		padding-top: max(var(--space-2), env(safe-area-inset-top));
+		overflow-x: auto;
+		border-bottom: var(--border-w) solid var(--border);
+		scrollbar-width: thin;
+	}
+	.tab {
+		display: flex;
+		flex: 0 1 220px;
+		align-items: center;
+		min-width: 120px;
+		margin-bottom: calc(-1 * var(--border-w));
+		border: var(--border-w) solid transparent;
+		border-bottom: 0;
+		border-radius: var(--radius) var(--radius) 0 0;
+		color: var(--fg-soft);
+	}
+	.tab:hover {
+		border-color: var(--border);
+	}
+	.tab.on {
+		border-color: var(--border);
+		background: var(--bg);
+		color: var(--fg);
+	}
+	.tab [role='tab'] {
+		flex: 1;
+		min-width: 0;
+		padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
+		overflow: hidden;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		font-size: var(--text-sm);
+		text-align: left;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.tab.on [role='tab'] {
+		font-weight: 650;
+	}
+	.tab-x {
+		display: grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		margin-right: var(--space-1);
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sheet);
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.tab-x:hover {
+		background: var(--fg);
+		color: var(--bg);
+	}
+
 	.bar {
+		grid-row: 2;
 		position: relative;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		/* The tools never shrink under their buttons; the file name gives way first. */
+		grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-2) var(--space-3);
@@ -906,7 +1302,7 @@
 	}
 
 	.find {
-		grid-row: 2;
+		grid-row: 3;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -946,8 +1342,8 @@
 	}
 
 	.body {
-		/* Always the stretching row, whether or not the find bar is shown. */
-		grid-row: 3;
+		/* Always the stretching row, whether or not the tab and find bars are shown. */
+		grid-row: 4;
 		position: relative;
 		display: flex;
 		min-height: 0;
@@ -1021,6 +1417,65 @@
 		outline: var(--border-w) solid var(--border-strong);
 	}
 
+	/* ---- presentation: only the page, on a dark stage ------------------------ */
+	.reader.presenting {
+		background: var(--stage);
+	}
+	.reader.presenting .bar {
+		display: none;
+	}
+	.reader.presenting :global(.pdfViewer .page) {
+		outline: none;
+	}
+	.reader.presenting :global(.pdfViewer) {
+		--page-margin: 0 auto;
+		padding-bottom: 0;
+	}
+	.reader.presenting :global(.pdfViewer.scrollPage .page) {
+		margin-block: 0;
+	}
+	.reader.presenting .scroller {
+		/* PDF.js page mode leaves a sliver to scroll; the stage stays still. */
+		overflow: hidden;
+	}
+	.reader.presenting.idle,
+	.reader.presenting.idle .stage {
+		cursor: none;
+	}
+	.present-ui {
+		position: absolute;
+		right: var(--space-3);
+		bottom: var(--space-3);
+		left: var(--space-3);
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-3);
+		color: var(--stage-fg);
+		pointer-events: none;
+		transition: opacity calc(var(--dur) * 2) var(--ease);
+	}
+	.present-ui :global(.icon-btn) {
+		color: var(--stage-fg);
+		pointer-events: auto;
+	}
+	.present-ui :global(.icon-btn:hover) {
+		background: var(--stage-fg);
+		color: var(--stage);
+	}
+	.reader.idle .present-ui {
+		opacity: 0;
+	}
+	.present-hint {
+		margin-right: auto;
+		color: var(--stage-muted);
+		font-size: var(--text-sm);
+	}
+	.present-page {
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+	}
+
 	.sr {
 		position: absolute;
 		width: 1px;
@@ -1037,7 +1492,11 @@
 			row-gap: var(--space-1);
 		}
 		.name,
-		.sep {
+		.sep,
+		.wide-only {
+			display: none;
+		}
+		.present-hint {
 			display: none;
 		}
 		.pager {
@@ -1046,6 +1505,10 @@
 		.tools {
 			grid-column: 1 / -1;
 			justify-content: space-between;
+		}
+		.pick.mode {
+			min-width: 0;
+			flex: 0 1 auto;
 		}
 	}
 </style>

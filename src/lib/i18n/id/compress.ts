@@ -77,6 +77,8 @@ export const compress: Messages['compress'] = {
 	colSaved: 'Hemat',
 	colNotes: 'Catatan',
 	notSaved: '; tidak disimpan: sudah ada file dengan nama itu',
+	compare: 'Bandingkan',
+	compareWith: (name: string) => `Bandingkan ${name} dengan aslinya`,
 	open: 'Buka',
 	skipped: {
 		cmyk: (k: number) => `${k} gambar CMYK atau warna spot`,

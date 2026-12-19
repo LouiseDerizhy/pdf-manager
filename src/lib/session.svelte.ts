@@ -1,10 +1,20 @@
 import type { DirRef, PickedFile } from '#lib/ipc/types.ts';
+import type { Tabs } from '#lib/features/reader/tabs.ts';
 import { prefs } from '#lib/prefs.svelte.ts';
 
 /** Hand-off between features within one session (e.g. "Open in Reader"). */
 class Session {
 	/** A file another feature asked the Reader to open. */
 	readerFile = $state<PickedFile | null>(null);
+	/** Reader tabs, kept while the user visits other features. */
+	readerTabs = $state<Tabs>({ list: [], active: -1 });
+	/** Reader quick action "Split from here": the file and the page to cut before. */
+	splitFile = $state<{ file: PickedFile; from: number } | null>(null);
+	/** Reader quick actions "Send to Merge" and "Compress". */
+	mergeFiles = $state<PickedFile[]>([]);
+	compressFiles = $state<PickedFile[]>([]);
+	/** Fullscreen or presentation: the app navigation is hidden. */
+	immersive = $state(false);
 }
 
 export const session = new Session();

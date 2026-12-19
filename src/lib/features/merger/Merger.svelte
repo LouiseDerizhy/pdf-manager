@@ -113,6 +113,12 @@
 			(f) => !running && add(f),
 			(over) => (dragging = over)
 		).then((u) => (off = u));
+		// Reader "Send to Merge".
+		if (session.mergeFiles.length) {
+			const handed = session.mergeFiles;
+			session.mergeFiles = [];
+			void add(handed);
+		}
 		return () => off?.();
 	});
 

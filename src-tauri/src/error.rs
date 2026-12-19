@@ -24,6 +24,8 @@ pub enum IoCode {
     UriUnsupported,
     NotOpen,
     BadRange,
+    #[cfg_attr(mobile, allow(dead_code))]
+    Fullscreen,
     // Only the Android file gateway uses the system pickers through a plugin call.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     FilePicker,

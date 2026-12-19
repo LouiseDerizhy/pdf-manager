@@ -180,6 +180,7 @@ export interface IoError {
 		| 'uriUnsupported'
 		| 'notOpen'
 		| 'badRange'
+		| 'fullscreen'
 		| 'filePicker'
 		| 'folderPicker';
 	reason: 'notFound' | 'permissionDenied' | 'diskFull' | 'other';

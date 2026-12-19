@@ -353,6 +353,19 @@ pub fn reveal_file<R: Runtime>(app: AppHandle<R>, file: FileRef) -> CmdResult<()
     }
 }
 
+/// Fullscreen for reading and presenting. On phones the window is already the whole
+/// screen, so there is nothing to change.
+#[tauri::command]
+pub fn set_fullscreen<R: Runtime>(window: tauri::WebviewWindow<R>, on: bool) -> CmdResult<()> {
+    #[cfg(desktop)]
+    window
+        .set_fullscreen(on)
+        .map_err(|e| AppError::io_msg(IoCode::Fullscreen, e))?;
+    #[cfg(mobile)]
+    let _ = (window, on);
+    Ok(())
+}
+
 // ---- compress ------------------------------------------------------------------------
 
 /// What a PDF holds before compressing (images, resolution, extras). Read-only.

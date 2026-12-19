@@ -42,6 +42,7 @@ pub fn run() {
             commands::fill_names,
             commands::cancel_job,
             commands::reveal_file,
+            commands::set_fullscreen,
             reader::open_reader,
             reader::read_range,
             reader::close_reader,

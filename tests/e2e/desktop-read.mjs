@@ -260,7 +260,11 @@ check('password', true);
 // ---- missing recent file -----------------------------------------------------
 await drop([f('gone.pdf')]);
 await page.waitForFunction(() => document.querySelector('.name')?.textContent === 'gone.pdf');
-await page.getByRole('button', { name: 'Close document' }).click();
+// Every dropped file is a tab now: close them all to get back to the start screen.
+while (await page.locator('.reader').count()) {
+	await page.getByRole('button', { name: /^Close document/ }).click();
+	await page.waitForTimeout(200);
+}
 fs.rmSync(f('gone.pdf'));
 await page.getByRole('button', { name: /^gone\.pdf/ }).click();
 await page

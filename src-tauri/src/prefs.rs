@@ -10,7 +10,7 @@ use crate::error::{AppError, IoCode};
 
 const FILE: &str = "prefs.json";
 /// Keys the frontend may write; anything else is refused.
-const KEYS: [&str; 3] = ["recent", "outputDirs", "reader"];
+const KEYS: [&str; 4] = ["recent", "outputDirs", "reader", "marks"];
 /// A runaway list must not grow the file without bound.
 const MAX_VALUE_BYTES: usize = 512 * 1024;
 

@@ -11,6 +11,7 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { NAV, SETTINGS_NAV } from '#lib/nav.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import { IconButton, Toast } from '#lib/ui/index.ts';
 
@@ -49,7 +50,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="shell">
+<div class="shell" class:immersive={session.immersive}>
 	<nav class="sidebar" aria-label={t().common.mainNav}>
 		<a class="brand" href={resolve('/split')} aria-label={t().common.home}>
 			<span class="mark" aria-hidden="true"></span>
@@ -205,6 +206,15 @@
 	}
 
 	.bottom {
+		display: none;
+	}
+	/* Reader full screen and presentation: the page gets the whole window. */
+	.shell.immersive {
+		grid-template-columns: 1fr;
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.shell.immersive .sidebar,
+	.shell.immersive .bottom {
 		display: none;
 	}
 

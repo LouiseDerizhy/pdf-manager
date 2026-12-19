@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { BookOpen, CircleAlert, FolderOpen, Plus, X } from '@lucide/svelte';
+	import { BookOpen, CircleAlert, Columns2, FolderOpen, Plus, X } from '@lucide/svelte';
 	import * as cmd from '#lib/ipc/commands.ts';
 	import { errorMessage, isKind } from '#lib/ipc/errors.ts';
 	import type {
@@ -31,6 +31,7 @@
 	} from '#lib/ui/index.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { formatBytes } from '../splitter/state.ts';
+	import Compare from '../reader/Compare.svelte';
 	import {
 		PRESETS,
 		buildOptions,
@@ -66,6 +67,12 @@
 
 	let nextId = 0;
 	let entries = $state<Entry[]>([]);
+	/** Original and result shown side by side, over this page. */
+	let comparing = $state<{
+		original: PickedFile;
+		result: PickedFile;
+		password: string | null;
+	} | null>(null);
 	let dragging = $state(false);
 
 	let preset = $state<Preset>('balanced');
@@ -102,6 +109,12 @@
 			(f) => !running && add(f),
 			(over) => (dragging = over)
 		).then((u) => (off = u));
+		// Reader "Compress this PDF".
+		if (session.compressFiles.length) {
+			const handed = session.compressFiles;
+			session.compressFiles = [];
+			void add(handed);
+		}
 		return () => off?.();
 	});
 
@@ -257,6 +270,16 @@
 	async function reveal() {
 		const f = entries.find((e) => e.written?.file)?.written?.file;
 		if (f) await gw.reveal(f).catch((e) => toasts.push('error', errorMessage(e)));
+	}
+
+	function compare(e: Entry) {
+		const w = e.written;
+		if (!w?.file || w.skipped) return;
+		comparing = {
+			original: e.picked,
+			result: { file: w.file, name: w.name, size: w.bytes },
+			password: e.needsPassword && e.password ? e.password : null
+		};
 	}
 
 	function openInReader(w: WrittenFile) {
@@ -590,6 +613,15 @@
 										{:else if r}
 											{reportNotes(r).join('; ')}{e.written?.skipped ? t().compress.notSaved : ''}
 											{#if e.written && !e.written.skipped && e.written.file}
+												<Button
+													variant="ghost"
+													size="sm"
+													aria-label={t().compress.compareWith(e.written.name)}
+													onclick={() => compare(e)}
+												>
+													<Columns2 size={14} />
+													{t().compress.compare}
+												</Button>
 												<Button variant="ghost" size="sm" onclick={() => openInReader(e.written!)}>
 													<BookOpen size={14} />
 													{t().compress.open}
@@ -614,6 +646,15 @@
 		{/if}
 	{/if}
 </section>
+
+{#if comparing}
+	<Compare
+		original={comparing.original}
+		result={comparing.result}
+		password={comparing.password}
+		onclose={() => (comparing = null)}
+	/>
+{/if}
 
 <style>
 	.page {
