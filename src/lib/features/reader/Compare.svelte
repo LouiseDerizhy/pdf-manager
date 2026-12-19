@@ -8,7 +8,7 @@
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import type { PickedFile } from '#lib/ipc/types.ts';
 	import { closePdf, fileKey, openPdf, pinPdf } from '#lib/pdf/loader.ts';
-	import { IconButton } from '#lib/ui/index.ts';
+	import { backLayer, IconButton } from '#lib/ui/index.ts';
 	import { savedPercent } from '../compress/state.ts';
 	import { formatBytes } from '../splitter/state.ts';
 	import { ZOOM_PRESETS, zoomLabel, zoomPresetLabel } from './state.ts';
@@ -44,6 +44,9 @@
 
 	onMount(() => {
 		const back = document.activeElement as HTMLElement | null;
+		// The back button (Android) closes Compare instead of leaving Compress.
+		const layer = backLayer(() => onclose());
+		layer.open();
 		const files = [original.file, result.file];
 		for (const f of files) pinPdf(f, true);
 		Promise.all(files.map((f) => openPdf(f, password))).then(
@@ -58,6 +61,7 @@
 				pinPdf(f, false);
 				closePdf(fileKey(f));
 			}
+			layer.close();
 			back?.focus();
 		};
 	});

@@ -2,8 +2,8 @@
 declare global {
 	namespace App {
 		interface PageState {
-			/** The Reader is presenting or full screen; the back button ends it. */
-			immersive?: boolean;
+			/** A dialog or overlay is open; the back button closes it (see ui/backLayer.ts). */
+			layer?: boolean;
 		}
 	}
 	/** The app version from package.json, set by Vite at build time. */

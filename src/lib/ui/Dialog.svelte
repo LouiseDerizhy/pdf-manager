@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { X } from '@lucide/svelte';
 	import { t } from '#lib/i18n/index.svelte.ts';
+	import { backLayer } from './backLayer.ts';
 
 	interface Props {
 		open: boolean;
@@ -20,6 +21,14 @@
 		if (open && !el.open) el.showModal();
 		if (!open && el.open) el.close();
 	});
+
+	// The back button (Android) closes the dialog instead of leaving the page.
+	const layer = backLayer(() => (open = false));
+	$effect(() => {
+		if (open) layer.open();
+		else layer.close();
+	});
+	$effect(() => () => layer.close());
 </script>
 
 <dialog

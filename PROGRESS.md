@@ -14,7 +14,8 @@
 - **Compress "Compare"**: overlay dua panel PDF.js (asli vs hasil) dengan scroll dan zoom sinkron, keterangan ukuran + penghematan.
 - **Signing**: Windows lewat `scripts/sign-windows.mjs` (`bundle.windows.signCommand`), sertifikat self-signed per mesin (thumbprint di `~/.pdfmanager/windows-signing.json`, tidak di repo); installer MSI/NSIS dan exe di dalamnya tertanda tangan. Android: keystore PKCS12 RSA 4096 di `~/.pdfmanager/`, `build.gradle.kts` membaca `keystore.properties` jika ada; APK rilis lolos `apksigner verify` (v2, CN=Louise Derizhy).
 - **Uji perangkat nyata** (tablet Xiaomi Pad 8, Android 16 / HyperOS, WebView 158, APK rilis bertanda tangan): install + start ok; Settings About ok; buka PDF lewat picker SAF (content URI), render + thumbnail + daftar isi ok; bookmark + catatan ok dan bertahan setelah update app; dua tab, ganti tab menyimpan halaman; recent + posisi baca bertahan; presentasi: tap maju dan memunculkan kontrol keluar; menu More + aksi cepat Compress ok. **Bug ditemukan dan diperbaiki**: tombol Back Android saat presentasi keluar dari Reader → kini mengakhiri presentasi/layar penuh (entri history shallow `pushState`, dibuang lagi saat keluar dengan Esc/X). E2E desktop baru: "Back ends the presentation and stays in the Reader".
-- **Folder output default Android: `Documents/PDF Manager`** (keputusan user). Jenis `DirRef` baru `appDocuments`; ditulis lewat MediaStore (`PublicStorage::create_new_file_with_pending` → tulis → `set_pending(false)`, dihapus jika gagal), tanpa picker, jadi tetap jalan di perangkat yang picker folder-nya rusak. "Ganti folder" tetap bisa memilih folder SAF; tombol "Pakai Documents/PDF Manager" mengembalikannya. Fitur `legacy-storage-permission` plugin: izin storage hanya untuk Android ≤ 9 (`maxSdkVersion 28`). Test: serialisasi `appDocuments`, default per platform, `dirLabel`. E2E desktop split/merge/compress ulang: ok.
+- **Folder output default Android: `Documents/PDF Manager`** (keputusan user). Jenis `DirRef` baru `appDocuments`; ditulis lewat MediaStore (`PublicStorage::create_new_file_with_pending` → tulis → `set_pending(false)`, dihapus jika gagal), tanpa picker, jadi tetap jalan di perangkat yang picker folder-nya rusak. "Ganti folder" tetap bisa memilih folder SAF; tombol "Pakai Documents/PDF Manager" mengembalikannya. Fitur `legacy-storage-permission` plugin: izin storage hanya untuk Android ≤ 9 (`maxSdkVersion 28`). Test: serialisasi `appDocuments`, default per platform, `dirLabel`. E2E desktop split/merge/compress ulang: ok. **Diuji di tablet**: photos.pdf 12,6 MB → 50 KB tersimpan di `Documents/PDF Manager` (PDF utuh, asli tidak berubah, langsung terlihat di picker app lain), Compare membuka hasil lewat URI MediaStore, scroll sinkron.
+- **Tombol Back Android menutup lapisan teratas** (`src/lib/ui/backLayer.ts`): setiap dialog/overlay memegang satu entri history shallow; Back menutup lapisan teratas saja (stack, untuk lapisan bertumpuk), menutup dengan cara lain membuang entrinya. Dipakai oleh presentasi/layar penuh Reader, Compare, dan `Dialog` (mis. Simpan sebagai buku, password). Bug yang ditemukan di tablet: Back di Compare keluar dari Compress dan hasilnya hilang. Test: `backLayer.test.ts` (5); E2E "Back closes Compare and the results stay", "Back closes the dialog and stays in book view"; diuji ulang di tablet (Compare, presentasi).
 - Test: `marks.test.ts` (5), `tabs.test.ts` (5), `keys.test.ts` (+2); E2E `desktop-reader-extras.mjs` (45 pemeriksaan termasuk axe pada tab, presentasi, menu, Compare).
 
 ### Fase 8 — Polish (2026-12-19)
@@ -140,9 +141,8 @@
 
 ## Next
 
-1. Uji di tablet: Split/Merge/Compress → `Documents/PDF Manager`, lalu Compare (APK sudah terpasang; tablet terkunci saat build).
-2. Sisa uji Android nyata: memori file besar (Open Question 4).
-3. Fase 7 P2 (ditunda): ekspor Flipbook HTML. Rencana: render halaman satu per satu di frontend, kirim tiap gambar ke Rust yang menulis HTML ke file sementara secara streaming (page-flip + gambar base64 inline), lalu rename; dengan progress + batal dan peringatan ukuran/teks tidak bisa dicari. Tidak boleh menahan semua gambar di memori frontend.
+1. Sisa uji Android nyata: Split dan Merge end-to-end ke `Documents/PDF Manager` (jalur tulis sama dengan Compress yang sudah lolos), memori file besar (Open Question 4).
+2. Fase 7 P2 (ditunda): ekspor Flipbook HTML. Rencana: render halaman satu per satu di frontend, kirim tiap gambar ke Rust yang menulis HTML ke file sementara secara streaming (page-flip + gambar base64 inline), lalu rename; dengan progress + batal dan peringatan ukuran/teks tidak bisa dicari. Tidak boleh menahan semua gambar di memori frontend.
 
 ---
 
@@ -284,6 +284,7 @@
 | 2026-12-19 | Presentasi tidak mengubah layout/zoom yang tersimpan; Back Android mengakhiri presentasi lewat entri history shallow | Presentasi sementara; Back adalah cara keluar alami di Android. |
 | 2026-12-19 | Compare sebagai overlay di Compress, bukan membuka Reader | Hasil kompres tetap terlihat; dua viewer dengan scroll/zoom sinkron butuh tata letak sendiri. |
 | 2026-12-19 | Output Android default ke `Documents/PDF Manager` lewat MediaStore, bukan wajib memilih folder | Picker folder SAF rusak di sebagian firmware (HyperOS); MediaStore tidak butuh izin di Android 10+ dan file pending membuat penulisan tetap atomik. Pilihan user dari dua usulan (vs dialog Simpan per file). |
+| 2026-12-19 | Back Android lewat entri history shallow per lapisan (stack), bukan bridge native ke `OnBackPressedDispatcher` | Tauri meneruskan Back sebagai navigasi history WebView; solusi web murni juga berlaku di browser dan tidak butuh kode Kotlin. |
 | 2026-12-19 | Signing dikonfigurasi per mesin (`~/.pdfmanager/`), bukan di repo; Windows self-signed untuk sekarang | Rahasia tidak pernah masuk git; build tanpa konfigurasi tetap jalan (tidak ditandatangani). Sertifikat publik (OV/EV) bisa menggantikan thumbprint tanpa ubah kode. |
 
 ## Open Questions

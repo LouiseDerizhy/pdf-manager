@@ -276,6 +276,20 @@ check(
 	(await page.getByRole('button', { name: 'Save copy' }).count()) === 0
 );
 await page.keyboard.press('Escape');
+await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 8000 });
+// The back button (Android) closes a dialog and stays in the Reader. Saving and Esc above
+// must not have left history entries behind, or Back would land elsewhere.
+const readUrl = page.url();
+await page.getByRole('button', { name: 'Save as book view…' }).click();
+await page.waitForSelector('dialog[open]');
+await page.goBack();
+await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 8000 });
+await page.waitForTimeout(300);
+check(
+	'Back closes the dialog and stays in book view',
+	page.url() === readUrl && (await page.locator('.book .stf__block').count()) > 0,
+	page.url()
+);
 
 // Find leaves book view.
 await page.waitForTimeout(300);

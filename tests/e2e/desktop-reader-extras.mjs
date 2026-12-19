@@ -357,6 +357,19 @@ check(
 	'Esc closes Compare and the results stay',
 	(await page.getByRole('button', { name: /^Compare photos_compressed\.pdf/ }).count()) === 1
 );
+// The back button (Android) closes Compare and stays in Compress with the results.
+const compressUrl = page.url();
+await page.getByRole('button', { name: /^Compare photos_compressed\.pdf/ }).click();
+await page.waitForSelector('.compare');
+await page.goBack();
+await page.waitForSelector('.compare', { state: 'detached' });
+await page.waitForTimeout(300);
+check(
+	'Back closes Compare and the results stay',
+	page.url() === compressUrl &&
+		(await page.getByRole('button', { name: /^Compare photos_compressed\.pdf/ }).count()) === 1,
+	page.url()
+);
 
 for (const [n, bytes] of Object.entries(before)) {
 	check(`${n} unchanged`, fs.readFileSync(f(n)).equals(bytes));
