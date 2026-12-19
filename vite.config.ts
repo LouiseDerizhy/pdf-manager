@@ -11,6 +11,11 @@ export default defineConfig({
 			adapter: adapter({ fallback: '200.html' })
 		})
 	],
+	build: {
+		// Small font subsets would otherwise be inlined as data: URLs, which the CSP
+		// (font-src 'self') blocks in the release build. Fonts are always separate files.
+		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined)
+	},
 	clearScreen: false,
 	server: {
 		port: 1420,
