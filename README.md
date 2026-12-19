@@ -10,6 +10,17 @@ An offline desktop app to **split**, **merge**, **compress** and **read** PDF fi
 
 Stack: Tauri 2, Svelte 5 + SvelteKit (static), and a pure-Rust PDF engine (`crates/pdf-core`, built on `lopdf`). Rendering uses PDF.js. The full feature spec is in [docs/SPEC.md](docs/SPEC.md); progress and decisions are in [PROGRESS.md](PROGRESS.md).
 
+## Features
+
+- **Split**: by ranges (`1-3, 5, 8-end`), every N pages, equal parts, cut after pages, one file per page, by bookmarks, or from a list. Odd/even pages, reversed ranges, and optional bookmark and metadata keeping.
+- **Merge**: drag in files, sort and reorder, pick page ranges and rotation per file. Keep each page size or normalize everything to one size. Builds a bookmark per file and keeps the originals' bookmarks.
+- **Compress**: Lossless, Balanced and Strong presets plus custom image DPI and quality, with a side-by-side comparison against the original.
+- **Read**: tabs, outline, search, bookmarks with notes, night pages, book view, presentation and full screen. Reading position is remembered per file.
+
+## Download
+
+Installers and the Android APK are attached to each [release](https://github.com/LouiseDerizhy/pdf-manager/releases). The builds are signed with a self-signed certificate, so Windows SmartScreen and Android may show a warning the first time. See [Signing](#signing-windows) if you want to verify or build your own.
+
 ## Repository layout
 
 ```
@@ -124,7 +135,7 @@ keytool -genkeypair -keystore pdf-manager-release.jks -storetype PKCS12 -alias p
 
 Back up the `.jks` file and its password somewhere safe. Every update of the app must be signed with the same key; if it is lost, an installed app can never be updated.
 
-On Android, files are opened and saved through the system picker (Storage Access Framework). Output always goes to a folder you choose, because Android does not give access to the folder of an opened file.
+On Android, files are opened through the system picker (Storage Access Framework). Android does not reveal the folder of an opened file, so results are saved to `Documents/PDF Manager` by default, with no folder picker needed. You can still choose another folder; the app remembers it.
 
 ## Checks
 
