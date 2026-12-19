@@ -74,9 +74,11 @@
 			background var(--dur) var(--ease),
 			color var(--dur) var(--ease);
 	}
-	button:hover:not(.active) {
-		color: var(--fg);
-		background: var(--surface-2);
+	@media (hover: hover) {
+		button:hover:not(.active) {
+			color: var(--fg);
+			background: var(--surface-2);
+		}
 	}
 	button.active {
 		background: var(--fg);

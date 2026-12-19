@@ -81,8 +81,10 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.open:hover {
-		background: var(--surface);
+	@media (hover: hover) {
+		.open:hover {
+			background: var(--surface);
+		}
 	}
 	.name {
 		overflow: hidden;

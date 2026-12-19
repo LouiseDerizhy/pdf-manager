@@ -169,8 +169,10 @@
 		border-radius: 4px;
 		background: transparent;
 	}
-	.name-input:hover {
-		border-color: var(--border);
+	@media (hover: hover) {
+		.name-input:hover {
+			border-color: var(--border);
+		}
 	}
 	.name-input:focus-visible {
 		outline: none;

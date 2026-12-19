@@ -48,8 +48,10 @@
 		resize: vertical;
 		tab-size: 4;
 	}
-	.textarea:hover {
-		border-color: var(--muted);
+	@media (hover: hover) {
+		.textarea:hover {
+			border-color: var(--muted);
+		}
 	}
 	.textarea:focus-visible {
 		outline: none;

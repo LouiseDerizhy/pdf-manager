@@ -30,9 +30,11 @@
 		cursor: pointer;
 		transition: background var(--dur) var(--ease);
 	}
-	.icon-btn:hover:not(:disabled) {
-		background: var(--surface);
-		border-color: var(--border);
+	@media (hover: hover) {
+		.icon-btn:hover:not(:disabled) {
+			background: var(--surface);
+			border-color: var(--border);
+		}
 	}
 	.icon-btn[aria-pressed='true'] {
 		background: var(--fg);

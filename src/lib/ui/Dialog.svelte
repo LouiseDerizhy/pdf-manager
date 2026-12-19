@@ -93,8 +93,10 @@
 		background: transparent;
 		cursor: pointer;
 	}
-	.x:hover {
-		background: var(--surface);
+	@media (hover: hover) {
+		.x:hover {
+			background: var(--surface);
+		}
 	}
 	footer {
 		display: flex;

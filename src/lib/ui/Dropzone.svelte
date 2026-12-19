@@ -139,8 +139,10 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
-	.pick:hover {
-		background: var(--fg-soft);
+	@media (hover: hover) {
+		.pick:hover {
+			background: var(--fg-soft);
+		}
 	}
 	@media (pointer: coarse) {
 		.pick {

@@ -45,8 +45,10 @@
 		background: var(--bg);
 		transition: border-color var(--dur) var(--ease);
 	}
-	.input:hover {
-		border-color: var(--muted);
+	@media (hover: hover) {
+		.input:hover {
+			border-color: var(--muted);
+		}
 	}
 	.input:focus-visible {
 		outline: none;

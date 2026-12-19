@@ -123,9 +123,11 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
-	.cut:hover {
-		border-color: var(--fg);
-		color: var(--fg);
+	@media (hover: hover) {
+		.cut:hover {
+			border-color: var(--fg);
+			color: var(--fg);
+		}
 	}
 	.cut.on {
 		border: var(--border-w) solid var(--fg);

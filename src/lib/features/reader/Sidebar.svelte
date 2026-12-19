@@ -280,8 +280,10 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
-	.thumb:hover {
-		border-color: var(--border);
+	@media (hover: hover) {
+		.thumb:hover {
+			border-color: var(--border);
+		}
 	}
 	.paper {
 		display: block;
@@ -356,8 +358,10 @@
 		font-weight: 700;
 		cursor: pointer;
 	}
-	.mark-go:hover {
-		text-decoration: underline;
+	@media (hover: hover) {
+		.mark-go:hover {
+			text-decoration: underline;
+		}
 	}
 	.mark-x {
 		display: grid;
@@ -371,9 +375,11 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
-	.mark-x:hover {
-		background: var(--fg);
-		color: var(--bg);
+	@media (hover: hover) {
+		.mark-x:hover {
+			background: var(--fg);
+			color: var(--bg);
+		}
 	}
 	.note-field {
 		width: 100%;
@@ -453,8 +459,10 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.entry:hover .title {
-		text-decoration: underline;
+	@media (hover: hover) {
+		.entry:hover .title {
+			text-decoration: underline;
+		}
 	}
 	.entry:disabled {
 		color: var(--muted);

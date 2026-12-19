@@ -815,9 +815,11 @@
 		cursor: grab;
 		touch-action: none;
 	}
-	.handle:hover {
-		background: var(--surface);
-		color: var(--fg);
+	@media (hover: hover) {
+		.handle:hover {
+			background: var(--surface);
+			color: var(--fg);
+		}
 	}
 	.pos {
 		color: var(--muted);

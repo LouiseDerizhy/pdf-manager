@@ -155,18 +155,22 @@
 			background var(--dur) var(--ease),
 			color var(--dur) var(--ease);
 	}
-	.sidebar a:not(.brand):hover {
-		background: var(--surface);
-		color: var(--fg);
+	@media (hover: hover) {
+		.sidebar a:not(.brand):hover {
+			background: var(--surface);
+			color: var(--fg);
+		}
 	}
 	.sidebar a[aria-current='page'] {
 		background: var(--fg);
 		color: var(--bg);
 		font-weight: 650;
 	}
-	.sidebar a[aria-current='page']:hover {
-		background: var(--fg);
-		color: var(--bg);
+	@media (hover: hover) {
+		.sidebar a[aria-current='page']:hover {
+			background: var(--fg);
+			color: var(--bg);
+		}
 	}
 	kbd {
 		margin-left: auto;
@@ -175,9 +179,13 @@
 		opacity: 0;
 		transition: opacity var(--dur) var(--ease);
 	}
-	.sidebar a:hover kbd,
 	.sidebar a:focus-visible kbd {
 		opacity: 1;
+	}
+	@media (hover: hover) {
+		.sidebar a:hover kbd {
+			opacity: 1;
+		}
 	}
 	.sidebar a[aria-current='page'] kbd {
 		color: var(--bg);

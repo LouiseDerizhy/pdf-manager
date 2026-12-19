@@ -46,8 +46,10 @@
 		background: var(--bg);
 		cursor: pointer;
 	}
-	.select:hover {
-		border-color: var(--muted);
+	@media (hover: hover) {
+		.select:hover {
+			border-color: var(--muted);
+		}
 	}
 	.select:focus-visible {
 		outline: none;

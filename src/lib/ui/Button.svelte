@@ -43,18 +43,24 @@
 		background: var(--fg);
 		color: var(--bg);
 	}
-	.primary:hover:not(:disabled) {
-		background: var(--fg-soft);
-		border-color: var(--fg-soft);
+	@media (hover: hover) {
+		.primary:hover:not(:disabled) {
+			background: var(--fg-soft);
+			border-color: var(--fg-soft);
+		}
 	}
-	.secondary:hover:not(:disabled) {
-		background: var(--surface);
+	@media (hover: hover) {
+		.secondary:hover:not(:disabled) {
+			background: var(--surface);
+		}
 	}
 	.ghost {
 		border-color: transparent;
 	}
-	.ghost:hover:not(:disabled) {
-		background: var(--surface);
+	@media (hover: hover) {
+		.ghost:hover:not(:disabled) {
+			background: var(--surface);
+		}
 	}
 	.btn:active:not(:disabled) {
 		transform: translateY(1px);

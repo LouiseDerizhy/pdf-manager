@@ -160,9 +160,11 @@
 		cursor: pointer;
 		transition: background var(--dur) var(--ease);
 	}
-	.trigger:hover {
-		background: var(--surface);
-		border-color: var(--border);
+	@media (hover: hover) {
+		.trigger:hover {
+			background: var(--surface);
+			border-color: var(--border);
+		}
 	}
 	.trigger[aria-expanded='true'] {
 		background: var(--fg);
@@ -196,11 +198,17 @@
 		white-space: nowrap;
 		cursor: pointer;
 	}
-	[role='menuitem']:hover:not(:disabled),
 	[role='menuitem']:focus-visible {
 		outline: none;
 		background: var(--fg);
 		color: var(--bg);
+	}
+	@media (hover: hover) {
+		[role='menuitem']:hover:not(:disabled) {
+			outline: none;
+			background: var(--fg);
+			color: var(--bg);
+		}
 	}
 	[role='menuitem']:disabled {
 		color: var(--muted);
