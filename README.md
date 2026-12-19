@@ -1,0 +1,118 @@
+# PDF Manager
+
+An offline desktop app to **split**, **merge**, **compress** and **read** PDF files. It runs on Windows, macOS and Linux, and the same codebase builds for Android.
+
+- Nothing leaves your machine: there are no network requests and no telemetry, and fonts and icons are bundled.
+- Your originals are never modified. Every result is a new file, written to a temporary file first and then renamed.
+- Every operation shows a preview of the plan (outputs, page ranges, file names) before anything is written.
+- The interface is available in English and Bahasa Indonesia, and follows the system language and theme (light/dark) by default. Change either one in Settings.
+
+Stack: Tauri 2, Svelte 5 + SvelteKit (static), and a pure-Rust PDF engine (`crates/pdf-core`, built on `lopdf`). Rendering uses PDF.js. The full feature spec is in [docs/SPEC.md](docs/SPEC.md); progress and decisions are in [PROGRESS.md](PROGRESS.md).
+
+## Repository layout
+
+```
+crates/pdf-core/   PDF logic (split, merge, compress, inspect, book layout); bytes in, bytes out, no Tauri
+src-tauri/         thin Tauri layer: commands, file I/O per platform, progress events
+src/               SvelteKit frontend (features/, ui/, platform/, ipc/, i18n/)
+tests/e2e/         Playwright scripts that drive the real desktop app
+```
+
+## Prerequisites
+
+| Tool | Version used | Notes |
+|---|---|---|
+| Node.js | 24 | |
+| pnpm | 10.33 | `corepack enable` picks the version from `package.json` |
+| Rust | stable, 1.85 or newer | `rustup` |
+| Platform toolchain | | see [Tauri prerequisites](https://tauri.app/start/prerequisites/) |
+
+The platform toolchain is:
+
+- **Windows:** Visual Studio Build Tools with "Desktop development with C++", and WebView2 (preinstalled on Windows 10/11).
+- **macOS:** Xcode Command Line Tools.
+- **Linux:** `webkit2gtk-4.1`, `libayatana-appindicator3` (or `libappindicator3`), `librsvg2`, `build-essential`, `curl`, `wget`, `file`, `libssl-dev`, `libxdo-dev`.
+
+## Desktop
+
+```bash
+pnpm install          # also copies the PDF.js worker and assets into static/
+pnpm tauri dev        # run the app with hot reload
+pnpm tauri build      # release build + installers
+```
+
+The release build writes:
+
+| Platform | Output (under `target/release/`) |
+|---|---|
+| Windows | `pdf-manager.exe`, `bundle/msi/*.msi`, `bundle/nsis/*-setup.exe` |
+| macOS | `bundle/macos/PDF Manager.app`, `bundle/dmg/*.dmg` |
+| Linux | `bundle/deb/*.deb`, `bundle/rpm/*.rpm`, `bundle/appimage/*.AppImage` |
+
+On the first Windows build, the Tauri CLI downloads WiX and NSIS to make the installers. This needs network access once; the app itself never does. To build only the executable, run `pnpm tauri build --no-bundle`.
+
+Builds are not code-signed. Windows SmartScreen and macOS Gatekeeper will warn on first launch until signing is configured (see the Tauri distribution guides).
+
+## Android
+
+The Android project is already generated and committed in `src-tauri/gen/android`.
+
+1. Install Android Studio, or only the command-line tools. Then, in the SDK Manager, install:
+   - an SDK platform (API 36),
+   - Platform-Tools and Build-Tools,
+   - the **NDK (Side by side)**.
+2. Install a JDK, 17 or newer. The one bundled with Android Studio works.
+3. Set the environment variables (Windows paths shown; adjust for your system):
+
+   ```bash
+   export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"
+   export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
+   export NDK_HOME="$ANDROID_HOME/ndk/<version>"
+   ```
+
+4. Add the Rust targets:
+
+   ```bash
+   rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+   ```
+
+5. Run or build:
+
+   ```bash
+   pnpm tauri android dev                                  # on a connected device or running emulator
+   pnpm tauri android build --apk --debug --target x86_64  # debug APK for the emulator
+   pnpm tauri android build --apk --target aarch64         # release APK for phones (sign it before installing)
+   pnpm tauri android build --aab                          # Play Store bundle
+   ```
+
+   APKs land in `src-tauri/gen/android/app/build/outputs/apk/`.
+
+A release APK must be signed before it installs. Configure a keystore as described in the [Tauri Android signing guide](https://tauri.app/distribute/sign/android/).
+
+On Android, files are opened and saved through the system picker (Storage Access Framework). Output always goes to a folder you choose, because Android does not give access to the folder of an opened file.
+
+## Checks
+
+```bash
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test -p pdf-core              # engine tests; required before every commit
+cargo test -p pdf-manager           # Tauri layer (error mapping)
+pnpm check                          # svelte-check + TypeScript
+pnpm test                           # Vitest unit tests
+pnpm lint                           # Prettier + ESLint
+```
+
+Two kinds of tests are off by default:
+
+- Tests against real-world PDFs in `crates/pdf-core/tests/fixtures/real/` (gitignored) are marked `#[ignore]`. Run them with `cargo test -p pdf-core -- --ignored`.
+- The desktop end-to-end scripts in `tests/e2e/` drive the running app over the WebView2 DevTools protocol, so they run on Windows only. Each script's header lists the fixtures it needs. To run one:
+
+  ```bash
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 pnpm tauri dev
+  node tests/e2e/desktop-a11y.mjs <fixture dir>   # axe-core WCAG 2.1 AA audit, light/dark, en/id
+  ```
+
+## License
+
+MIT. Every dependency is MIT, Apache-2.0, BSD, MPL-2.0, Zlib or Unicode-3.0. GPL and AGPL dependencies (Ghostscript, MuPDF and the like) are not used.

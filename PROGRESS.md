@@ -2,9 +2,20 @@
 
 ## Current Phase
 
-**Fase 8 — Polish** (berikutnya). Fase 7 (Mode Buku P1: tampilan buku + simpan sebagai tampilan buku) selesai; ekspor Flipbook HTML (P2) ditunda.
+**Fase 8 — Polish selesai.** Semua fase 0–8 dari rencana awal selesai. Berikutnya: sisa P1/P2 di bagian Next, lalu uji di perangkat Android nyata.
 
 ## Done
+
+### Fase 8 — Polish (2026-12-19)
+
+- **i18n English + Bahasa Indonesia** (SPEC G8) tanpa library: `src/lib/i18n/index.svelte.ts` (`i18n.choice/locale`, `t()`, `formatNumber`, `formatDate`, `systemLocale()`), kamus `en/{common,errors,split,merge,compress,reader}.ts` dan `id/*` dengan tipe `Messages` yang sama (kunci yang hilang = error `pnpm check`). Teks berparameter adalah fungsi. Pilihan System / English / Bahasa Indonesia di Settings, disimpan di localStorage `pdfm.locale`; `<html lang>` ikut. Angka, ukuran file (`1,5 MB`) dan tanggal memakai `Intl` sesuai locale. Semua fitur, dialog, toast, aria-label dan placeholder diterjemahkan.
+- **Pesan error manusiawi dan bisa diterjemahkan**: pesan tidak lagi dirakit di Rust. `pdf-core` punya `PlanIssue` (enum bertag `code` + parameter, mis. `pageOutOfRange {page,total}`) di dalam `PdfError::InvalidPlan`; `src-tauri` punya `AppError::Io { code: IoCode, reason: IoReason, path, detail }` (aksi apa yang gagal + sebabnya: tidak ditemukan / izin ditolak / disk penuh / lain). Frontend `ipc/errors.ts` menerjemahkan keduanya, mis. "Tidak bisa menulis “C:\out\a.pdf”: disk penuh." Field `message` bahasa Inggris tetap ada untuk log.
+- **Aksesibilitas**: audit axe-core (WCAG 2.1 A/AA, termasuk kontras) di app desktop nyata: 5 layar kosong + Split/Merge/Compress/Read/Buku/dialog berisi file, Light/Dark × en/id = 68 pemeriksaan, **0 pelanggaran**. Setiap kontrol yang bisa di-Tab punya focus ring terlihat (dicek otomatis di 5 layar). `tests/e2e/desktop-a11y.mjs` juga memeriksa tidak ada teks Inggris tersisa di UI Indonesia.
+- **Empty state** diperiksa per fitur: layar dropzone dengan penjelasan + tombol di keempat fitur, Merge dengan < 2 file, Reader tanpa daftar isi / pencarian tanpa hasil / recent kosong, Compress tanpa gambar ("Tanpa gambar: hanya pengemasan ulang…").
+- **Uji E2E desktop ulang** (semua skrip `tests/e2e/` memaksa `pdfm.locale = en`, karena WebView2 mengikuti bahasa sistem): split, split-p1, merge, compress, read, book, a11y — semua ok.
+- **Build rilis** `pnpm tauri build`: berhasil. Hasil `target/release/pdf-manager.exe` (15 MB), `bundle/msi/PDF Manager_0.1.0_x64_en-US.msi` (6,9 MB), `bundle/nsis/PDF Manager_0.1.0_x64-setup.exe` (5,5 MB). Exe rilis diuji lewat CDP: Reader merender PDF (worker PDF.js + byte range di bawah CSP rilis), Split memuat file, tanpa error konsol. **Bug yang hanya muncul di rilis, sudah diperbaiki**: Vite meng-inline subset font kecil sebagai `data:` URL, yang diblokir CSP `font-src 'self'` → `build.assetsInlineLimit` tidak pernah meng-inline font (`vite.config.ts`). CSP tidak dilonggarkan.
+- `README.md`: cara build desktop (prasyarat per OS, output installer) dan Android (SDK/NDK/JDK, env, target Rust, APK/AAB, signing), daftar perintah pemeriksaan dan cara menjalankan E2E.
+- Test: `src/lib/i18n/i18n.test.ts` (5: bentuk kamus sama, tidak ada teks kosong, deteksi locale sistem, ganti ke Indonesia, kata-kata IoError); `src-tauri` 2 test serialisasi error (`io_errors_serialize_with_code_and_reason`, `pdf_errors_keep_their_kind`).
 
 ### Fase 7 — Mode Buku (2026-12-19)
 
@@ -118,10 +129,10 @@
 
 ## Next
 
-1. Fase 8: Polish.
+1. Uji di perangkat Android nyata (memori file besar → Open Question 4, status bar mengikuti tema app → Known Issues), lalu signing rilis desktop + Android.
 2. Fase 7 P2 (ditunda): ekspor Flipbook HTML. Rencana: render halaman satu per satu di frontend, kirim tiap gambar ke Rust yang menulis HTML ke file sementara secara streaming (page-flip + gambar base64 inline), lalu rename; dengan progress + batal dan peringatan ukuran/teks tidak bisa dicari. Tidak boleh menahan semua gambar di memori frontend.
 3. Sisa P1 Compress: "Bandingkan" (asli vs hasil berdampingan di Reader).
-4. Sisa P1 Reader untuk Fase 8: fullscreen/presentasi (R8), bookmark pribadi + catatan (R9), tab (R11), aksi cepat Split/Merge/Compress dari Reader (R13); uji Reader di emulator Android.
+4. Sisa P1 Reader (tidak masuk Fase 8, yang fokus pada polish): fullscreen/presentasi (R8), bookmark pribadi + catatan (R9), tab (R11), aksi cepat Split/Merge/Compress dari Reader (R13); uji Reader di emulator Android.
 
 ---
 
@@ -179,6 +190,7 @@
 | @fontsource-variable/inter, @fontsource-variable/jetbrains-mono | 5.3.2 / 5.3.1 | OFL-1.1 (font) |
 | pdfjs-dist | 6.5.438 | Apache-2.0 (Fase 3+) |
 | page-flip | 2.0.7 | MIT (Fase 7) |
+| axe-core | 4.14.1 | MPL-2.0 (Fase 8, devDependency: audit aksesibilitas E2E) |
 
 ### File yang akan dibuat
 
@@ -251,6 +263,10 @@
 | 2026-12-19 | `/PageMode /UseOutlines` hanya ditulis jika PDF punya bookmark; jika tidak, PageMode lama dipertahankan | SPEC menyebut keduanya; panel bookmark kosong di reader lain hanya mengganggu. |
 | 2026-12-19 | "Simpan sebagai tampilan buku" = incremental update, fallback tulis ulang hanya untuk xref rusak | Perubahan sekecil mungkin: byte asli (termasuk tanda tangan digital) tetap utuh, ukuran hanya bertambah < 2 KB. |
 | 2026-12-19 | Find di tampilan buku keluar ke layout sebelumnya | Halaman buku adalah gambar; pencarian butuh text layer PDF.js. |
+| 2026-12-19 | i18n buatan sendiri (store runes + kamus TS bertipe), tanpa library | Dua bahasa dan ±400 teks tidak butuh pluralisasi ICU; tipe `Messages` membuat kunci yang hilang gagal di `pnpm check`; nol dependensi tambahan. |
+| 2026-12-19 | Error dari Rust dikirim sebagai kode terstruktur (`PlanIssue`, `IoCode` + `IoReason`), teks dibuat di frontend | Satu tempat terjemahan; Rust tetap bebas bahasa UI. `message` Inggris tetap dikirim untuk log/debug. |
+| 2026-12-19 | Akhiran nama file (`_part`, `_merged`, `_compressed`, `_book`, `_split`) tetap bahasa Inggris di kedua bahasa | Nama file bisa dibagikan lintas perangkat/bahasa; mengganti bahasa tidak boleh mengubah nama output yang sudah dikenal user atau skrip. |
+| 2026-12-19 | axe-core 4.14.1 (MPL-2.0) sebagai devDependency untuk audit aksesibilitas | Hanya dipakai skrip E2E, tidak ikut ke bundle app. |
 
 ## Open Questions
 
@@ -272,5 +288,6 @@
 - Compress: inline image (`BI … ID … EI`) dan gambar di dalam pola/tampilan anotasi tidak diturunkan resolusinya (hanya lossless). Gambar 16-bit dan 1-bit dibiarkan.
 - Compress: PDF terenkripsi tidak mendapat object streams (keterbatasan lopdf saat menulis file terenkripsi), jadi penghematan lossless-nya lebih kecil.
 
-- Android: ikon status bar mengikuti tema **sistem**, bukan pilihan tema di app (jika app dipaksa Light di sistem Dark, ikon status bar terang di latar putih). Perlu bridge kecil ke `WindowInsetsControllerCompat` (Fase 8).
+- Build rilis belum ditandatangani (SmartScreen/Gatekeeper memperingatkan). WiX/NSIS diunduh Tauri CLI saat build installer pertama (hanya alat build, bukan app).
+- Android: ikon status bar mengikuti tema **sistem**, bukan pilihan tema di app (jika app dipaksa Light di sistem Dark, ikon status bar terang di latar putih). Perlu bridge kecil ke `WindowInsetsControllerCompat` (ditunda ke uji perangkat Android nyata).
 - Android: padding atas sedikit dobel (inset native + `--space-5`). Kosmetik.
