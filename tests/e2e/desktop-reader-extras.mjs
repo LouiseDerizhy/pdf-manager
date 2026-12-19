@@ -231,6 +231,21 @@ check(
 await page.keyboard.press('Escape');
 await page.waitForTimeout(800);
 check('Esc leaves full screen', (await page.evaluate(() => window.innerHeight)) <= winH + 1);
+// The back button (Android) ends a presentation and stays in the Reader; Esc above must
+// not have left extra history entries behind.
+const urlBefore = page.url();
+await page.keyboard.press('F5');
+await page.waitForSelector('.reader.presenting');
+await page.goBack();
+await page.waitForSelector('.reader:not(.presenting)');
+await page.waitForTimeout(800);
+check(
+	'Back ends the presentation and stays in the Reader',
+	page.url() === urlBefore &&
+		(await page.locator('.reader .bar').isVisible()) &&
+		(await page.evaluate(() => window.innerHeight)) <= winH + 1,
+	page.url()
+);
 
 // ---- quick actions ----------------------------------------------------------------
 await page.locator('.pagebox input').fill('40');

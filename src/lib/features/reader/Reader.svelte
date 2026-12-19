@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PDFDocumentProxy } from 'pdfjs-dist';
 	import {
@@ -403,7 +403,26 @@
 	function syncImmersive() {
 		const on = full || presenting;
 		if (on !== session.immersive) void windowFullscreen(on);
+		// A history entry for immersive mode, so the back button (Android, browser) ends
+		// it instead of leaving the Reader. Ending it another way drops the entry again.
+		if (on && !immersiveEntry) {
+			immersiveEntry = true;
+			pushState('', { immersive: true });
+		} else if (!on && immersiveEntry) {
+			immersiveEntry = false;
+			history.back();
+		}
 		session.immersive = on;
+	}
+
+	/** Whether the history entry for immersive mode is on top. */
+	let immersiveEntry = false;
+	function onPopState() {
+		if (!immersiveEntry) return;
+		immersiveEntry = false;
+		full = false;
+		if (presenting) void stopPresenting();
+		else syncImmersive();
 	}
 
 	async function startPresenting() {
@@ -752,7 +771,7 @@
 	});
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpopstate={onPopState} />
 
 {#if doc && current}
 	<section
