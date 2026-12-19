@@ -3,7 +3,7 @@
 // this file, not the Reader. Pages are plain elements owned by the caller; the engine
 // only moves them.
 import { PageFlip } from 'page-flip/dist/js/page-flip.module.js';
-import { stepTarget, spreadOf, type BookOrientation } from './spreads.ts';
+import { stepTarget, spreadOf, tapStep, type BookOrientation, type TouchMark } from './spreads.ts';
 
 export interface FlipEngineOptions {
 	/** One element per page, in order. */
@@ -72,6 +72,25 @@ export function createFlipEngine(host: HTMLElement, opts: FlipEngineOptions): Fl
 		else pf.flipPrev();
 	}
 
+	// page-flip reacts to a touch only once it has been held for 250 ms, so a quick tap
+	// did nothing on phones and tablets. Quick taps are handled here instead.
+	let touchStart: TouchMark | null = null;
+	const onTouchStart = (e: TouchEvent) => {
+		const p = e.touches.length === 1 ? e.touches[0] : undefined;
+		touchStart = p ? { x: p.clientX, y: p.clientY, t: e.timeStamp } : null;
+	};
+	const onTouchEnd = (e: TouchEvent) => {
+		const p = e.changedTouches[0];
+		const start = touchStart;
+		touchStart = null;
+		if (!start || !p) return;
+		const r = host.getBoundingClientRect();
+		const dir = tapStep(start, { x: p.clientX, y: p.clientY, t: e.timeStamp }, r.left, r.width);
+		if (dir) step(dir);
+	};
+	host.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+	host.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
+
 	return {
 		get page() {
 			return pf.getCurrentPageIndex();
@@ -91,6 +110,10 @@ export function createFlipEngine(host: HTMLElement, opts: FlipEngineOptions): Fl
 			else pf.turnToPage(p);
 		},
 		resize: () => pf.update(),
-		destroy: () => pf.destroy()
+		destroy() {
+			host.removeEventListener('touchstart', onTouchStart, { capture: true });
+			host.removeEventListener('touchend', onTouchEnd, { capture: true });
+			pf.destroy();
+		}
 	};
 }

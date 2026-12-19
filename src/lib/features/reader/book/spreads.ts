@@ -91,3 +91,26 @@ export function spreadLabel(page: number, pageCount: number, orientation: BookOr
 	const [a, b] = pagesOf(spreadOf(page, orientation), pageCount, orientation);
 	return a === b ? t().reader.spreadOne(a + 1) : t().reader.spreadTwo(a + 1, b + 1);
 }
+
+/** A touch point with its time in ms. */
+export interface TouchMark {
+	x: number;
+	y: number;
+	t: number;
+}
+
+/** page-flip starts following a finger only after it has been down this long. */
+export const FLIP_HOLD_MS = 250;
+/** Movement (CSS px) still counted as a tap. */
+export const TAP_SLOP = 10;
+
+/**
+ * A quick tap turns the page: right half of the book forward, left half back. Returns
+ * 0 when it is not a quick tap; longer presses, drags and swipes stay with page-flip,
+ * so a touch never turns two pages.
+ */
+export function tapStep(start: TouchMark, end: TouchMark, left: number, width: number): -1 | 0 | 1 {
+	if (end.t - start.t >= FLIP_HOLD_MS) return 0;
+	if (Math.hypot(end.x - start.x, end.y - start.y) > TAP_SLOP) return 0;
+	return end.x < left + width / 2 ? -1 : 1;
+}

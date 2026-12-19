@@ -120,16 +120,30 @@
 	);
 	const marked = $derived(marks.some((m) => m.page === page));
 
+	/**
+	 * Below this Reader width (CSS px) the toolbar wraps onto two rows and the sidebar
+	 * floats over the page. It is the Reader's own width, not the window's: with the app
+	 * navigation beside it (a tablet in portrait) the Reader is much narrower than the
+	 * screen. Keep in step with the `@container reader` rule below.
+	 */
+	const NARROW_READER = 800;
+	let readerEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		const el = readerEl;
+		if (!el) return;
+		const ro = new ResizeObserver(([entry]) => {
+			if (entry) narrow = entry.contentRect.width < NARROW_READER;
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+
 	onMount(() => {
 		let off: (() => void) | undefined;
 		gw.onDrop(
 			(f) => f.length && void open(f),
 			(over) => (dragging = over)
 		).then((u) => (off = u));
-		const mq = matchMedia('(max-width: 720px)');
-		const onMq = () => (narrow = mq.matches);
-		onMq();
-		mq.addEventListener('change', onMq);
 		void prefs.load().then(() => {
 			const handed = session.readerFile;
 			if (handed) {
@@ -141,7 +155,6 @@
 		});
 		return () => {
 			off?.();
-			mq.removeEventListener('change', onMq);
 			release(false);
 			if (session.immersive) void windowFullscreen(false);
 			session.immersive = false;
@@ -768,6 +781,7 @@
 {#if doc && current}
 	<section
 		class="reader"
+		bind:this={readerEl}
 		class:night={rp.night}
 		class:presenting
 		class:idle={presenting && idle}
@@ -1147,6 +1161,7 @@
 		display: grid;
 		grid-template-rows: auto auto auto minmax(0, 1fr);
 		background: var(--desk);
+		container: reader / inline-size;
 	}
 
 	/* ---- tabs: paper tabs on the desk, the shown one joins the toolbar ------ */
@@ -1171,8 +1186,10 @@
 		border-radius: var(--radius) var(--radius) 0 0;
 		color: var(--fg-soft);
 	}
-	.tab:hover {
-		border-color: var(--border);
+	@media (hover: hover) {
+		.tab:hover {
+			border-color: var(--border);
+		}
 	}
 	.tab.on {
 		border-color: var(--border);
@@ -1210,9 +1227,11 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
-	.tab-x:hover {
-		background: var(--fg);
-		color: var(--bg);
+	@media (hover: hover) {
+		.tab-x:hover {
+			background: var(--fg);
+			color: var(--bg);
+		}
 	}
 
 	.bar {
@@ -1299,8 +1318,10 @@
 		font: inherit;
 		font-size: var(--text-sm);
 	}
-	.pick:hover {
-		border-color: var(--border-strong);
+	@media (hover: hover) {
+		.pick:hover {
+			border-color: var(--border-strong);
+		}
 	}
 	.zoom {
 		font-variant-numeric: tabular-nums;
@@ -1470,9 +1491,11 @@
 		color: var(--stage-fg);
 		pointer-events: auto;
 	}
-	.present-ui :global(.icon-btn:hover) {
-		background: var(--stage-fg);
-		color: var(--stage);
+	@media (hover: hover) {
+		.present-ui :global(.icon-btn:hover) {
+			background: var(--stage-fg);
+			color: var(--stage);
+		}
 	}
 	.reader.idle .present-ui {
 		opacity: 0;
@@ -1496,7 +1519,8 @@
 		white-space: nowrap;
 	}
 
-	@media (max-width: 720px) {
+	/* NARROW_READER in the script. */
+	@container reader (width < 800px) {
 		.bar {
 			grid-template-columns: auto minmax(0, 1fr);
 			grid-template-areas: 'side pager' 'tools tools';

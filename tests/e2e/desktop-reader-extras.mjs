@@ -247,6 +247,57 @@ check(
 	page.url()
 );
 
+// ---- toolbar at every width -------------------------------------------------------
+// The compact toolbar follows the Reader's own width, not the window's: a tablet in
+// portrait (777 CSS px) keeps the app navigation, leaving the Reader ~560 px.
+{
+	const cdp = await page.context().newCDPSession(page);
+	const overlaps = () =>
+		page.evaluate(() => {
+			const bar = document.querySelector('.reader .bar');
+			const els = [...bar.querySelectorAll('button, select, input')].filter(
+				(e) => e.getClientRects().length
+			);
+			const bad = [];
+			for (let i = 0; i < els.length; i++)
+				for (let j = i + 1; j < els.length; j++) {
+					const a = els[i].getBoundingClientRect();
+					const b = els[j].getBoundingClientRect();
+					const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+					const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+					if (ox > 1 && oy > 1) bad.push(els[i].getAttribute('aria-label') ?? els[i].tagName);
+				}
+			return bad;
+		});
+	const bad = [];
+	for (const w of [1100, 950, 850, 777, 721, 600, 420]) {
+		await cdp.send('Emulation.setDeviceMetricsOverride', {
+			width: w,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
+		await page.waitForTimeout(350);
+		const o = await overlaps();
+		if (o.length) bad.push(`${w}: ${o.join(', ')}`);
+	}
+	check('toolbar controls never overlap, 420–1100 px', bad.length === 0, bad.join(' | '));
+	await cdp.send('Emulation.setDeviceMetricsOverride', {
+		width: 777,
+		height: 900,
+		deviceScaleFactor: 1,
+		mobile: false
+	});
+	await page.waitForTimeout(350);
+	check(
+		'a narrow Reader beside the navigation floats its sidebar',
+		(await page.locator('nav.sidebar').isVisible()) &&
+			(await page.locator('.reader .sidebar:not(.overlay)').count()) === 0
+	);
+	await cdp.send('Emulation.clearDeviceMetricsOverride');
+	await page.waitForTimeout(500);
+}
+
 // ---- quick actions ----------------------------------------------------------------
 await page.locator('.pagebox input').fill('40');
 await page.locator('.pagebox input').press('Enter');

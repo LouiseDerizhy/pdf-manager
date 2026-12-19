@@ -6,7 +6,8 @@ import {
 	spreadCount,
 	spreadLabel,
 	spreadOf,
-	stepTarget
+	stepTarget,
+	tapStep
 } from './spreads.ts';
 
 describe('spreads, landscape with the cover alone', () => {
@@ -74,5 +75,18 @@ describe('spreads, portrait (one page at a time)', () => {
 	it('handles an empty book', () => {
 		expect(renderWindow(0, 0, 'portrait')).toEqual([0, -1]);
 		expect(renderOrder(0, 0, 'portrait')).toEqual([]);
+	});
+});
+
+describe('tapStep (touch taps in book view)', () => {
+	const at = (x: number, t: number, y = 100) => ({ x, y, t });
+	it('a quick tap on the right half goes forward, on the left half back', () => {
+		expect(tapStep(at(900, 0), at(900, 90), 100, 1000)).toBe(1);
+		expect(tapStep(at(200, 0), at(202, 90), 100, 1000)).toBe(-1);
+	});
+	it('leaves long presses, drags and swipes to page-flip', () => {
+		expect(tapStep(at(900, 0), at(900, 250), 100, 1000)).toBe(0);
+		expect(tapStep(at(900, 0), at(870, 120), 100, 1000)).toBe(0);
+		expect(tapStep(at(900, 0), at(900, 120, 130), 100, 1000)).toBe(0);
 	});
 });
