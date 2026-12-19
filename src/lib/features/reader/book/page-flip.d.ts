@@ -25,6 +25,15 @@ declare module 'page-flip/dist/js/page-flip.module.js' {
 		disableFlipByClick?: boolean;
 	}
 
+	/** One page as page-flip models it. */
+	export interface Page {
+		/** The density the page was created with. */
+		setDensity(density: 'soft' | 'hard'): void;
+		/** The density it is drawn with now (also sets the `--soft` / `--hard` class). */
+		setDrawingDensity(density: 'soft' | 'hard'): void;
+		getDensity(): 'soft' | 'hard';
+	}
+
 	export interface PageFlipEvent<T> {
 		data: T;
 		object: PageFlip;
@@ -41,6 +50,7 @@ declare module 'page-flip/dist/js/page-flip.module.js' {
 		flipPrev(corner?: 'top' | 'bottom'): void;
 		flip(page: number, corner?: 'top' | 'bottom'): void;
 		getPageCount(): number;
+		getPage(index: number): Page;
 		getCurrentPageIndex(): number;
 		getOrientation(): 'portrait' | 'landscape';
 		getState(): 'user_fold' | 'fold_corner' | 'flipping' | 'read';

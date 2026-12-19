@@ -59,6 +59,14 @@ export function createFlipEngine(host: HTMLElement, opts: FlipEngineOptions): Fl
 	pf.on('flip', (e) => opts.onFlip(e.data));
 	pf.on('changeOrientation', (e) => opts.onOrientation(e.data));
 	pf.loadFromHTML(opts.pages);
+	// With showCover, page-flip makes the cover and a lone last page "hard": they swing
+	// round instead of curling, with a full-strength shadow over the empty half from the
+	// first frame, and do not follow a finger. Every page soft turns them like the rest.
+	for (let i = 0; i < count; i++) {
+		const page = pf.getPage(i);
+		page.setDensity('soft');
+		page.setDrawingDensity('soft');
+	}
 
 	const orientation = (): BookOrientation =>
 		pf.getOrientation() === 'portrait' ? 'portrait' : 'landscape';
