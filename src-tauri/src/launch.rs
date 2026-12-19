@@ -1,12 +1,13 @@
 //! PDFs the operating system hands to the app: "Open with", or a double click on a
 //! `.pdf` once the installer has registered the file association.
 //!
-//! The paths arrive as command-line arguments, at start-up or (desktop) from a second
-//! launch that the single-instance plugin forwards to the running app. They are queued
-//! here and the frontend drains the queue: once when it starts and again on every
-//! `open-files` event, so a file that arrives before the page has loaded is not lost.
+//! On desktop the paths arrive as command-line arguments, at start-up or from a second
+//! launch that the single-instance plugin forwards to the running app. On Android they
+//! arrive as content URIs in a VIEW intent, which Tauri reports as `RunEvent::Opened`.
+//! They are queued here and the frontend drains the queue: once when it starts and again
+//! on every `open-files` event, so a file that arrives before the page has loaded is not
+//! lost.
 
-use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::State;
@@ -27,11 +28,15 @@ impl LaunchFiles {
 
 /// The readable PDF files among command-line arguments (without the program name).
 /// Flags are skipped and relative paths are resolved against `cwd`.
-pub fn pdfs_from_args<I: IntoIterator<Item = String>>(args: I, cwd: &Path) -> Vec<PickedFile> {
+#[cfg(any(desktop, test))]
+pub fn pdfs_from_args<I: IntoIterator<Item = String>>(
+    args: I,
+    cwd: &std::path::Path,
+) -> Vec<PickedFile> {
     args.into_iter()
         .filter(|a| !a.starts_with('-') && a.to_lowercase().ends_with(".pdf"))
         .map(|a| {
-            let p = PathBuf::from(a);
+            let p = std::path::PathBuf::from(a);
             if p.is_absolute() { p } else { cwd.join(p) }
         })
         .filter_map(|p| PickedFile::from_path(&p))
@@ -58,7 +63,23 @@ pub fn second_instance<R: tauri::Runtime>(
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
-    let files = pdfs_from_args(argv.into_iter().skip(1), Path::new(&cwd));
+    let files = pdfs_from_args(argv.into_iter().skip(1), std::path::Path::new(&cwd));
+    if !files.is_empty() {
+        app.state::<LaunchFiles>().push(files);
+        let _ = app.emit(OPEN_FILES_EVENT, ());
+    }
+}
+
+/// Android "Open with": content URIs from a VIEW intent, at start-up or while running.
+#[cfg(target_os = "android")]
+pub fn opened<R: tauri::Runtime>(app: &tauri::AppHandle<R>, urls: Vec<tauri::Url>) {
+    use tauri::{Emitter, Manager};
+
+    let files: Vec<PickedFile> = urls
+        .iter()
+        .filter(|u| u.scheme() == "content")
+        .filter_map(|u| crate::files::android_describe_uri(app, u.as_str()))
+        .collect();
     if !files.is_empty() {
         app.state::<LaunchFiles>().push(files);
         let _ = app.emit(OPEN_FILES_EVENT, ());
@@ -69,6 +90,7 @@ pub fn second_instance<R: tauri::Runtime>(
 mod tests {
     use super::*;
     use crate::files::FileRef;
+    use std::path::Path;
 
     #[test]
     fn picks_readable_pdfs_and_resolves_relative_paths() {

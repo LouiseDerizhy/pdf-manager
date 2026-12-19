@@ -67,6 +67,13 @@ pub fn run() {
             prefs::prefs_get,
             prefs::prefs_set,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running PDF Manager");
+        .build(tauri::generate_context!())
+        .expect("error while building PDF Manager")
+        .run(|_app, _event| {
+            // Android "Open with": the VIEW intent's content URI.
+            #[cfg(target_os = "android")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                launch::opened(_app, urls);
+            }
+        });
 }

@@ -28,7 +28,6 @@ export function createTauriGateway(kind: Exclude<PlatformKind, 'browser'>): File
 			});
 		},
 		async onOpenFiles(onFiles) {
-			if (kind !== 'desktop') return () => {};
 			const { listen } = await import('@tauri-apps/api/event');
 			// The Rust side queues the files; drain on every event and once now, for the
 			// files given at start-up (or that arrived before this listener existed).

@@ -34,7 +34,8 @@ export interface FileGateway {
 	): Promise<() => void>;
 	/**
 	 * Listen for PDFs the system asks the app to open ("Open with", double click once the
-	 * file association is installed), including those given at start-up. Desktop only.
+	 * file association is installed), including those given at start-up. On Android these
+	 * are content URIs from another app's "Open with".
 	 */
 	onOpenFiles(onFiles: (files: PickedFile[]) => void): Promise<() => void>;
 	/** Files dropped through HTML5 drag & drop (browser only; Tauri gives paths instead). */

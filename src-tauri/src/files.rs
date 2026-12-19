@@ -486,6 +486,41 @@ mod android {
             .collect())
     }
 
+    /// Describe a content URI another app handed over ("Open with"); `None` if it is not
+    /// a readable PDF.
+    pub fn describe_uri<R: tauri::Runtime>(
+        app: &tauri::AppHandle<R>,
+        uri: &str,
+    ) -> Option<PickedFile> {
+        let u = FsUri {
+            uri: uri.to_string(),
+            document_top_tree_uri: None,
+        };
+        let fs = app.android_fs();
+        let name = fs.get_name_or_last_path_segment(&u);
+        let is_pdf = fs.get_mime_type(&u).is_ok_and(|m| m == "application/pdf")
+            || name.to_lowercase().ends_with(".pdf");
+        if !is_pdf {
+            return None;
+        }
+        // Fails when the grant does not allow reading.
+        let size = fs.get_len(&u).ok()?;
+        // The grant usually lasts only while the app runs; keep it when the sender allows.
+        let _ = fs.picker().persist_uri_permission(&u);
+        let modified = match fs.get_metadata(&u) {
+            Ok(tauri_plugin_android_fs::Entry::File { last_modified, .. }) => {
+                super::epoch_ms(last_modified)
+            }
+            _ => None,
+        };
+        Some(PickedFile {
+            name,
+            size,
+            modified,
+            file: from_fs_uri(u),
+        })
+    }
+
     pub fn pick_dir<R: tauri::Runtime>(
         app: &tauri::AppHandle<R>,
     ) -> Result<Option<DirRef>, AppError> {
@@ -556,6 +591,8 @@ mod android {
     }
 }
 
+#[cfg(target_os = "android")]
+pub use android::describe_uri as android_describe_uri;
 pub use android::{pick_dir as android_pick_dir, pick_pdfs as android_pick_pdfs};
 
 #[cfg(test)]

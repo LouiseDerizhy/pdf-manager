@@ -19,7 +19,7 @@ Stack: Tauri 2, Svelte 5 + SvelteKit (static), and a pure-Rust PDF engine (`crat
 
 ## Download
 
-Installers and the Android APK are attached to each [release](https://github.com/LouiseDerizhy/pdf-manager/releases). Both Windows installers install into `C:\Program Files\PDF Manager` (administrator permission is needed) and add PDF Manager to the "Open with" menu for PDF files. Your current default PDF app stays the default. The builds are signed with a self-signed certificate, so Windows SmartScreen and Android may show a warning the first time. See [Signing](#signing-windows) if you want to verify or build your own.
+Installers and the Android APK are attached to each [release](https://github.com/LouiseDerizhy/pdf-manager/releases). Both Windows installers install into `C:\Program Files\PDF Manager` (administrator permission is needed) and add PDF Manager to the "Open with" menu for PDF files. Your current default PDF app stays the default. On Android, PDF Manager appears when you open a PDF from another app (Files, downloads, mail). The builds are signed with a self-signed certificate, so Windows SmartScreen and Android may show a warning the first time. See [Signing](#signing-windows) if you want to verify or build your own.
 
 ## Repository layout
 
