@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::error::AppError;
+use crate::error::{AppError, IoCode};
 use crate::files::{self, ConflictPolicy, DirRef, FileRef, PickedFile, WrittenFile};
 use crate::jobs::Jobs;
 
@@ -18,9 +18,7 @@ async fn blocking<T: Send + 'static>(
 ) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| AppError::Io {
-            message: format!("Background task failed: {e}"),
-        })?
+        .map_err(|e| AppError::io_msg(IoCode::Background, e))?
 }
 
 #[tauri::command]
@@ -178,10 +176,7 @@ pub async fn split_groups<R: Runtime>(
     channel: Channel<JobEvent>,
 ) -> CmdResult<JobResult> {
     if args.names.len() != args.groups.len() {
-        return Err(pdf_core::PdfError::InvalidPlan {
-            message: "Each output needs exactly one file name.".into(),
-        }
-        .into());
+        return Err(pdf_core::PdfError::from(pdf_core::PlanIssue::NamesMismatch).into());
     }
     blocking(move || {
         let jobs = app.state::<Jobs>();
@@ -260,10 +255,7 @@ pub async fn merge_files<R: Runtime>(
     channel: Channel<JobEvent>,
 ) -> CmdResult<JobResult> {
     if args.inputs.len() != args.plan.files.len() {
-        return Err(pdf_core::PdfError::InvalidPlan {
-            message: "The file list changed. Preview the merge again.".into(),
-        }
-        .into());
+        return Err(pdf_core::PdfError::from(pdf_core::PlanIssue::FileListChanged).into());
     }
     blocking(move || {
         let jobs = app.state::<Jobs>();
@@ -349,15 +341,14 @@ pub fn reveal_file<R: Runtime>(app: AppHandle<R>, file: FileRef) -> CmdResult<()
             use tauri_plugin_opener::OpenerExt;
             app.opener()
                 .reveal_item_in_dir(&path)
-                .map_err(|e| AppError::Io {
-                    message: format!("Could not open the folder: {e}"),
-                })
+                .map_err(|e| AppError::io_msg(IoCode::RevealFolder, e))
         }
         _ => {
             let _ = app;
-            Err(AppError::Io {
-                message: "Opening the folder is not supported on this device.".into(),
-            })
+            Err(AppError::plain(
+                IoCode::RevealUnsupported,
+                "Opening the folder is not supported on this device.",
+            ))
         }
     }
 }
@@ -428,10 +419,7 @@ pub async fn compress_files<R: Runtime>(
 ) -> CmdResult<()> {
     let n = args.inputs.len();
     if args.names.len() != n || args.passwords.len() != n || args.file_names.len() != n {
-        return Err(pdf_core::PdfError::InvalidPlan {
-            message: "The file list changed. Try again.".into(),
-        }
-        .into());
+        return Err(pdf_core::PdfError::from(pdf_core::PlanIssue::FileListChanged).into());
     }
     if let Some(img) = &args.options.images {
         img.validate()?;

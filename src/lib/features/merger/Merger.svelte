@@ -43,6 +43,7 @@
 		toasts
 	} from '#lib/ui/index.ts';
 	import { formatBytes } from '../splitter/state.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import ResultSheet from './ResultSheet.svelte';
 	import {
 		SORTS,
@@ -136,7 +137,7 @@
 	});
 
 	$effect(() => {
-		if (!nameTouched) fileName = defaultOutputName(entries[0]?.picked.name);
+		if (!nameTouched) fileName = defaultOutputName(entries[0]?.picked.name, t().merge.defaultName);
 	});
 
 	async function pick() {
@@ -172,10 +173,7 @@
 		}
 		const total = entries.reduce((s, e) => s + e.picked.size, 0);
 		if (gw.kind === 'android' && total > ANDROID_LARGE) {
-			toasts.push(
-				'info',
-				'These files add up to more than 200 MB. Merging them may run out of memory on this device.'
-			);
+			toasts.push('info', t().merge.largeFiles);
 		}
 		await Promise.all(fresh.map((f) => load(f.id)));
 	}
@@ -304,9 +302,8 @@
 				}
 			);
 			result = res.written[0] ?? null;
-			if (result?.skipped)
-				toasts.push('info', `${result.name} already exists, so nothing was saved.`);
-			else toasts.push('success', `Merged into ${result?.name ?? 'one file'}.`);
+			if (result?.skipped) toasts.push('info', t().common.existsNothingSaved(result.name));
+			else if (result) toasts.push('success', t().merge.merged(result.name));
 		} catch (e) {
 			toasts.push(isKind(e, 'cancelled') ? 'info' : 'error', errorMessage(e));
 		} finally {
@@ -337,8 +334,7 @@
 		}
 	}
 
-	const pagesOf = (e: Entry) =>
-		e.info ? `${e.info.pageCount} ${e.info.pageCount === 1 ? 'page' : 'pages'}` : '…';
+	const pagesOf = (e: Entry) => (e.info ? t().common.pages(e.info.pageCount) : '…');
 	const hasLinks = $derived(entries.some((e) => e.info?.hasAnnotations || e.info?.hasForms));
 	const names = $derived(entries.map((e) => e.picked.name));
 </script>
@@ -346,16 +342,13 @@
 <svelte:window {onkeydown} />
 
 <section class="page">
-	<PageHeader
-		title="Merge"
-		lede="Join PDFs in the order you set, and give every page the same size when you need to."
-	/>
+	<PageHeader title={t().merge.title} lede={t().merge.lede} />
 
 	{#if entries.length === 0}
 		<Dropzone
-			title={gw.kind === 'android' ? 'Choose PDFs to merge' : 'Drop PDFs to merge'}
-			hint="Add two or more files. You can reorder them and pick pages afterwards. The originals are never changed."
-			action="Choose PDFs"
+			title={gw.kind === 'android' ? t().merge.dropTitleAndroid : t().merge.dropTitle}
+			hint={t().merge.dropHint}
+			action={t().common.choosePdfs}
 			multiple
 			active={dragging}
 			onpick={pick}
@@ -364,11 +357,11 @@
 	{:else}
 		<section class="block" aria-labelledby="order">
 			<div class="head">
-				<h2 id="order">Files, in order</h2>
-				<div class="sorts" role="group" aria-label="Sort files">
-					{#each SORTS as s (s.value)}
-						<Button variant="ghost" size="sm" onclick={() => sortBy(s.value)} disabled={running}>
-							{s.label}
+				<h2 id="order">{t().merge.order}</h2>
+				<div class="sorts" role="group" aria-label={t().merge.sortLabel}>
+					{#each SORTS as s (s)}
+						<Button variant="ghost" size="sm" onclick={() => sortBy(s)} disabled={running}>
+							{t().merge.sorts[s]}
 						</Button>
 					{/each}
 				</div>
@@ -393,7 +386,7 @@
 							type="button"
 							class="handle"
 							data-handle={e.id}
-							aria-label="Move {e.picked.name}. Use the up and down arrow keys."
+							aria-label={t().merge.moveHandle(e.picked.name)}
 							onpointerdown={(ev) => startDrag(ev, e.id)}
 							onkeydown={(ev) => handleKey(ev, i)}
 							disabled={running}
@@ -439,21 +432,21 @@
 							>
 								<TextField
 									id="pw-{e.id}"
-									label="Password"
+									label={t().common.password}
 									type="password"
 									bind:value={e.password}
 									error={e.passwordError}
 									autocomplete="off"
 								/>
-								<Button type="submit" size="sm">Unlock</Button>
+								<Button type="submit" size="sm">{t().common.unlock}</Button>
 							</form>
 						{:else}
 							<div class="ranges">
 								<TextField
 									id="ranges-{e.id}"
-									label="Pages"
+									label={t().merge.pages}
 									mono
-									placeholder="All"
+									placeholder={t().merge.allPages}
 									bind:value={e.ranges}
 									disabled={!e.info || running}
 								/>
@@ -462,7 +455,7 @@
 
 						<div class="actions">
 							<IconButton
-								label="Turn {e.picked.name} a quarter clockwise (now {e.rotate}°)"
+								label={t().merge.turn(e.picked.name, e.rotate)}
 								onclick={() => (e.rotate = nextRotation(e.rotate))}
 								disabled={running}
 							>
@@ -470,21 +463,21 @@
 							</IconButton>
 							{#if e.rotate}<span class="deg mono">{e.rotate}°</span>{/if}
 							<IconButton
-								label="Move {e.picked.name} up"
+								label={t().merge.moveUp(e.picked.name)}
 								onclick={() => moveTo(i, i - 1)}
 								disabled={i === 0 || running}
 							>
 								<ArrowUp size={16} />
 							</IconButton>
 							<IconButton
-								label="Move {e.picked.name} down"
+								label={t().merge.moveDown(e.picked.name)}
 								onclick={() => moveTo(i, i + 1)}
 								disabled={i === entries.length - 1 || running}
 							>
 								<ArrowDown size={16} />
 							</IconButton>
 							<IconButton
-								label="Remove {e.picked.name}"
+								label={t().merge.remove(e.picked.name)}
 								onclick={() => remove(e.id)}
 								disabled={running}
 							>
@@ -495,37 +488,42 @@
 				{/each}
 			</ol>
 			<div class="add">
-				<Button onclick={pick} disabled={running}><Plus size={14} /> Add PDFs</Button>
-				{#if entries.length === 1}<span class="hint">Add at least one more PDF to merge.</span>{/if}
+				<Button onclick={pick} disabled={running}><Plus size={14} /> {t().merge.add}</Button>
+				{#if entries.length === 1}<span class="hint">{t().merge.addOneMore}</span>{/if}
 			</div>
 		</section>
 
 		<section class="block" aria-labelledby="size">
-			<h2 id="size">Page size</h2>
+			<h2 id="size">{t().merge.pageSize}</h2>
 			<SegmentedControl
-				label="Page size"
+				label={t().merge.pageSize}
 				value={size.uniform ? 'uniform' : 'keep'}
 				onchange={(v) => (size.uniform = v === 'uniform')}
 				options={[
-					{ value: 'keep', label: 'Keep original sizes' },
-					{ value: 'uniform', label: 'Make all pages one size' }
+					{ value: 'keep', label: t().merge.keepSizes },
+					{ value: 'uniform', label: t().merge.oneSize }
 				]}
 			/>
 			{#if size.uniform}
 				<div class="grid">
-					<Select id="merge-target" label="Size" bind:value={size.target} options={TARGETS} />
+					<Select
+						id="merge-target"
+						label={t().merge.size}
+						bind:value={size.target}
+						options={TARGETS.map((v) => ({ value: v, label: t().merge.targets[v] }))}
+					/>
 					{#if size.target === 'custom'}
 						<div class="pair">
 							<TextField
 								id="merge-w"
-								label="Width (mm)"
+								label={t().merge.width}
 								type="number"
 								min="1"
 								bind:value={size.customWidthMm}
 							/>
 							<TextField
 								id="merge-h"
-								label="Height (mm)"
+								label={t().merge.height}
 								type="number"
 								min="1"
 								bind:value={size.customHeightMm}
@@ -535,29 +533,29 @@
 					{#if size.target !== 'firstPage' && size.target !== 'largest'}
 						<Select
 							id="merge-orientation"
-							label="Orientation"
+							label={t().merge.orientation}
 							bind:value={size.orientation}
 							options={[
-								{ value: 'majority', label: 'Like most pages' },
-								{ value: 'portrait', label: 'Portrait' },
-								{ value: 'landscape', label: 'Landscape' }
+								{ value: 'majority', label: t().merge.majority },
+								{ value: 'portrait', label: t().merge.portrait },
+								{ value: 'landscape', label: t().merge.landscape }
 							]}
 						/>
 					{/if}
 					<div class="field">
-						<span class="label" id="merge-scaling-label">Fit</span>
+						<span class="label" id="merge-scaling-label">{t().merge.fit}</span>
 						<SegmentedControl
-							label="How pages fit"
+							label={t().merge.fitLabel}
 							bind:value={size.scaling}
 							options={[
-								{ value: 'fit', label: 'Whole page visible' },
-								{ value: 'fill', label: 'Fill, crop edges' }
+								{ value: 'fit', label: t().merge.fitWhole },
+								{ value: 'fill', label: t().merge.fitFill }
 							]}
 						/>
 					</div>
 					<TextField
 						id="merge-margin"
-						label="Margin (mm)"
+						label={t().merge.margin}
 						type="number"
 						min="0"
 						step="1"
@@ -565,39 +563,38 @@
 					/>
 					<Toggle
 						id="merge-autorotate"
-						label="Turn pages to match"
-						hint="A landscape page on a portrait sheet is turned a quarter so it fills the sheet."
+						label={t().merge.autoRotate}
+						hint={t().merge.autoRotateHint}
 						bind:checked={size.autoRotate}
 					/>
 				</div>
 				{#if hasLinks}
 					<p class="note">
 						<CircleAlert size={16} strokeWidth={2.5} aria-hidden="true" />
-						Links, comments and form fields are removed when pages are resized: they cannot be scaled
-						with the page.
+						{t().merge.linksRemoved}
 					</p>
 				{/if}
 			{/if}
 		</section>
 
 		<section class="block" aria-labelledby="extras">
-			<h2 id="extras">Options</h2>
+			<h2 id="extras">{t().merge.options}</h2>
 			<div class="options">
 				<Toggle
 					id="merge-file-bookmarks"
-					label="Bookmark each file"
-					hint="Adds a bookmark with the file name where each file starts."
+					label={t().merge.fileBookmarks}
+					hint={t().merge.fileBookmarksHint}
 					bind:checked={fileBookmarks}
 				/>
 				<Toggle
 					id="merge-keep-bookmarks"
-					label="Keep the files' bookmarks"
+					label={t().merge.keepBookmarks}
 					bind:checked={keepBookmarks}
 				/>
 				<Toggle
 					id="merge-blank"
-					label="Blank page after odd-length files"
-					hint="For double-sided printing: every file starts on a new sheet."
+					label={t().merge.blank}
+					hint={t().merge.blankHint}
 					bind:checked={blankAfterOdd}
 				/>
 			</div>
@@ -605,11 +602,8 @@
 
 		<section class="block" aria-labelledby="preview">
 			<div class="head">
-				<h2 id="preview">Result</h2>
-				{#if plan}<span class="meta mono">
-						{pageTotal}
-						{pageTotal === 1 ? 'page' : 'pages'}
-					</span>{/if}
+				<h2 id="preview">{t().merge.result}</h2>
+				{#if plan}<span class="meta mono">{t().common.pages(pageTotal)}</span>{/if}
 			</div>
 			{#if generalError}
 				<p class="error" role="alert">
@@ -636,45 +630,47 @@
 			{:else if !generalError && errorFile === null}
 				<p class="hint">
 					{entries.some((e) => e.needsPassword && !e.info)
-						? 'Unlock the protected files to see the result.'
-						: 'Reading the files…'}
+						? t().merge.unlockFirst
+						: t().merge.readingFiles}
 				</p>
 			{/if}
 		</section>
 
 		<section class="block" aria-labelledby="save">
-			<h2 id="save">Save</h2>
+			<h2 id="save">{t().common.save}</h2>
 			<div class="save-grid">
 				<TextField
 					id="merge-name"
-					label="File name"
+					label={t().merge.fileName}
 					mono
 					bind:value={fileName}
 					oninput={() => (nameTouched = true)}
 				/>
 				<div class="row-folder">
 					<div class="folder-text">
-						<p class="label">Folder</p>
+						<p class="label">{t().common.folder}</p>
 						<p class="meta mono">{dirLabel(outputDir)}</p>
 					</div>
 					<div class="folder-actions">
 						{#if remembered && gw.hasDefaultOutputDir}
 							<Button variant="ghost" size="sm" onclick={useSourceFolder}>
-								Use the first PDF's folder
+								{t().merge.useFirstFolder}
 							</Button>
 						{/if}
-						<Button size="sm" onclick={chooseDir} disabled={running}>Change folder</Button>
+						<Button size="sm" onclick={chooseDir} disabled={running}>
+							{t().common.changeFolder}
+						</Button>
 					</div>
 				</div>
 				{#if gw.kind !== 'android'}
 					<Select
 						id="merge-conflict"
-						label="If a file with the same name exists"
+						label={t().common.conflictLabel}
 						bind:value={conflict}
 						options={[
-							{ value: 'rename', label: 'Keep both (add a number)' },
-							{ value: 'overwrite', label: 'Replace it' },
-							{ value: 'skip', label: 'Skip saving' }
+							{ value: 'rename', label: t().common.conflictRename },
+							{ value: 'overwrite', label: t().common.conflictOverwrite },
+							{ value: 'skip', label: t().common.conflictSkip }
 						]}
 					/>
 				{/if}
@@ -683,19 +679,18 @@
 
 		<div class="run">
 			<Button variant="primary" onclick={run} disabled={!canRun}>
-				Merge {entries.length}
-				{entries.length === 1 ? 'file' : 'files'}{plan ? ` into ${pageTotal} pages` : ''}
+				{t().merge.run(entries.length, plan ? pageTotal : null)}
 			</Button>
-			{#if running}<Button onclick={cancel}>Cancel</Button>{/if}
-			{#if !outputDir}<span class="hint">Choose a folder to save the file.</span>{/if}
-			{#if canRun}<span class="hint kbd">Ctrl + Enter</span>{/if}
+			{#if running}<Button onclick={cancel}>{t().common.cancel}</Button>{/if}
+			{#if !outputDir}<span class="hint">{t().merge.chooseFolder}</span>{/if}
+			{#if canRun}<span class="hint kbd">{t().common.ctrlEnter}</span>{/if}
 		</div>
 
 		{#if running || progress}
 			<ProgressBar
-				label={running ? 'Merging' : 'Done'}
+				label={running ? t().merge.running : t().common.done}
 				value={progress && progress.total ? progress.done / progress.total : null}
-				detail={progress ? `${progress.done} of ${progress.total} pages` : ''}
+				detail={progress ? t().merge.progress(progress.done, progress.total) : ''}
 			/>
 		{/if}
 
@@ -705,10 +700,16 @@
 				{#if !result.skipped}<span class="meta mono">{formatBytes(result.bytes)}</span>{/if}
 				<div class="folder-actions">
 					{#if gw.canReveal}
-						<Button size="sm" onclick={reveal}><FolderOpen size={14} /> Open folder</Button>
+						<Button size="sm" onclick={reveal}>
+							<FolderOpen size={14} />
+							{t().common.openFolder}
+						</Button>
 					{/if}
 					{#if !result.skipped}
-						<Button size="sm" onclick={openInReader}><BookOpen size={14} /> Open in Reader</Button>
+						<Button size="sm" onclick={openInReader}>
+							<BookOpen size={14} />
+							{t().common.openInReader}
+						</Button>
 					{/if}
 				</div>
 			</div>

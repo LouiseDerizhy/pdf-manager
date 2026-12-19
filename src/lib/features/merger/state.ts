@@ -13,12 +13,8 @@ export type Rotation = 0 | 90 | 180 | 270;
 
 export type SortKey = 'nameAsc' | 'nameDesc' | 'natural' | 'modified';
 
-export const SORTS: { value: SortKey; label: string }[] = [
-	{ value: 'nameAsc', label: 'Name A–Z' },
-	{ value: 'nameDesc', label: 'Name Z–A' },
-	{ value: 'natural', label: 'Numbers in order' },
-	{ value: 'modified', label: 'Oldest first' }
-];
+/** Sort buttons, in order (labels: i18n `merge.sorts`). */
+export const SORTS: SortKey[] = ['nameAsc', 'nameDesc', 'natural', 'modified'];
 
 const plain = new Intl.Collator(undefined, { sensitivity: 'base' });
 const natural = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -51,15 +47,16 @@ export const nextRotation = (r: Rotation): Rotation => ((r + 90) % 360) as Rotat
 
 export type TargetKind = TargetSize['kind'];
 
-export const TARGETS: { value: TargetKind; label: string }[] = [
-	{ value: 'a4', label: 'A4 (210 × 297 mm)' },
-	{ value: 'letter', label: 'Letter (8.5 × 11 in)' },
-	{ value: 'legal', label: 'Legal (8.5 × 14 in)' },
-	{ value: 'a3', label: 'A3 (297 × 420 mm)' },
-	{ value: 'a5', label: 'A5 (148 × 210 mm)' },
-	{ value: 'firstPage', label: 'Same as the first page' },
-	{ value: 'largest', label: 'Same as the largest page' },
-	{ value: 'custom', label: 'Custom size' }
+/** Page size choices, in order (labels: i18n `merge.targets`). */
+export const TARGETS: TargetKind[] = [
+	'a4',
+	'letter',
+	'legal',
+	'a3',
+	'a5',
+	'firstPage',
+	'largest',
+	'custom'
 ];
 
 export interface SizeInputs {
@@ -124,9 +121,9 @@ export function buildRequest(
 }
 
 /** "report_merged.pdf" from the first file, or "merged.pdf". */
-export function defaultOutputName(first: string | undefined): string {
+export function defaultOutputName(first: string | undefined, fallback = 'merged'): string {
 	const stem = first?.replace(/\.pdf$/i, '').trim();
-	return stem ? `${stem}_merged.pdf` : 'merged.pdf';
+	return stem ? `${stem}_merged.pdf` : `${fallback}.pdf`;
 }
 
 /** Make sure the name ends in .pdf (the Rust side sanitizes the rest). */

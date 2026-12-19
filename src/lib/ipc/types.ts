@@ -124,13 +124,69 @@ export type AppError =
 			line: number;
 			range: { error: RangeErrorKind; token: string; start: number; end: number };
 	  }
-	| { kind: 'invalidPlan'; message: string }
+	| { kind: 'invalidPlan'; issue: PlanIssue }
 	| { kind: 'inFile'; file: number; name: string; error: AppError }
 	| { kind: 'cancelled' }
 	| { kind: 'read'; detail: string }
 	| { kind: 'write'; detail: string }
 	| { kind: 'internal'; detail: string }
+	| IoError
 	| { message: string };
+
+/** Why a plan or option set cannot be used (pdf_core::PlanIssue). */
+export type PlanIssue =
+	| { code: 'pageMissing'; page: number }
+	| { code: 'pageOutOfRange'; page: number; total: number }
+	| { code: 'partsTooMany'; total: number }
+	| { code: 'cutIsRange'; text: string }
+	| { code: 'listLineNoPages'; line: number; name: string }
+	| { code: 'noBookmarksAtLevel'; level: number }
+	| {
+			code:
+				| 'emptyOutput'
+				| 'emptyGroup'
+				| 'noOutputs'
+				| 'noPages'
+				| 'maxSizeTooSmall'
+				| 'fileListChanged'
+				| 'namesMismatch'
+				| 'noFiles'
+				| 'badRotation'
+				| 'badPageSize'
+				| 'negativeMargin'
+				| 'marginTooLarge'
+				| 'everyNTooSmall'
+				| 'partsTooFew'
+				| 'listEmpty'
+				| 'noBookmarks'
+				| 'badTargetDpi'
+				| 'badThresholdDpi'
+				| 'badQuality';
+	  };
+
+/** File-system or system error (src-tauri AppError::Io). */
+export interface IoError {
+	code:
+		| 'read'
+		| 'open'
+		| 'createFolder'
+		| 'write'
+		| 'settings'
+		| 'unknownSetting'
+		| 'settingTooLarge'
+		| 'background'
+		| 'revealFolder'
+		| 'revealUnsupported'
+		| 'uriUnsupported'
+		| 'notOpen'
+		| 'badRange'
+		| 'filePicker'
+		| 'folderPicker';
+	reason: 'notFound' | 'permissionDenied' | 'diskFull' | 'other';
+	path?: string;
+	detail?: string;
+	message: string;
+}
 
 export type SplitMode =
 	| { mode: 'ranges'; ranges: string }

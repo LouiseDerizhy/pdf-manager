@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::AppError;
+use crate::error::{AppError, IoCode};
 
 /// A file chosen by the user.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
@@ -87,7 +87,9 @@ pub fn read_bytes<R: tauri::Runtime>(
     file: &FileRef,
 ) -> Result<Vec<u8>, AppError> {
     match file {
-        FileRef::Path { path } => std::fs::read(path).map_err(|e| AppError::io("read", path, e)),
+        FileRef::Path { path } => {
+            std::fs::read(path).map_err(|e| AppError::io(IoCode::Read, path, e))
+        }
         FileRef::Uri { .. } => android::read(app, file),
     }
 }
@@ -99,7 +101,7 @@ pub fn open_readable<R: tauri::Runtime>(
 ) -> Result<std::fs::File, AppError> {
     match file {
         FileRef::Path { path } => {
-            std::fs::File::open(path).map_err(|e| AppError::io("open", path, e))
+            std::fs::File::open(path).map_err(|e| AppError::io(IoCode::Open, path, e))
         }
         FileRef::Uri { .. } => android::open_readable(app, file),
     }
@@ -132,7 +134,7 @@ pub fn write_output<R: tauri::Runtime>(
             if let Some(sub) = sub_dir {
                 dir.push(sub);
                 std::fs::create_dir_all(&dir)
-                    .map_err(|e| AppError::io("create folder", &dir, e))?;
+                    .map_err(|e| AppError::io(IoCode::CreateFolder, &dir, e))?;
             }
             desktop::write(&dir, name, bytes, policy, protected)
         }
@@ -146,7 +148,7 @@ mod desktop {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{ConflictPolicy, FileRef, WrittenFile};
-    use crate::error::AppError;
+    use crate::error::{AppError, IoCode};
 
     pub fn write(
         dir: &Path,
@@ -176,7 +178,7 @@ mod desktop {
                 _ => target = free_name(dir, name),
             }
         }
-        atomic_write(&target, bytes).map_err(|e| AppError::io("write", &target, e))?;
+        atomic_write(&target, bytes).map_err(|e| AppError::io(IoCode::Write, &target, e))?;
         Ok(WrittenFile {
             name: target
                 .file_name()
@@ -303,7 +305,7 @@ mod android {
     use tauri_plugin_android_fs::{AndroidFsExt, FsUri};
 
     use super::{DirRef, FileRef, PickedFile, WrittenFile};
-    use crate::error::AppError;
+    use crate::error::{AppError, IoCode};
 
     pub fn to_fs_uri(f: &FileRef) -> Option<FsUri> {
         match f {
@@ -325,30 +327,28 @@ mod android {
         }
     }
 
-    fn err(what: &str, e: impl std::fmt::Display) -> AppError {
-        AppError::Io {
-            message: format!("Could not {what}: {e}"),
-        }
+    fn err(code: IoCode, e: impl std::fmt::Display) -> AppError {
+        AppError::io_msg(code, e)
     }
 
     pub fn read<R: tauri::Runtime>(
         app: &tauri::AppHandle<R>,
         f: &FileRef,
     ) -> Result<Vec<u8>, AppError> {
-        let uri = to_fs_uri(f).ok_or_else(|| err("read the file", "not a content URI"))?;
+        let uri = to_fs_uri(f).ok_or_else(|| err(IoCode::Read, "not a content URI"))?;
         app.android_fs()
             .read(&uri)
-            .map_err(|e| err("read the file", e))
+            .map_err(|e| err(IoCode::Read, e))
     }
 
     pub fn open_readable<R: tauri::Runtime>(
         app: &tauri::AppHandle<R>,
         f: &FileRef,
     ) -> Result<std::fs::File, AppError> {
-        let uri = to_fs_uri(f).ok_or_else(|| err("open the file", "not a content URI"))?;
+        let uri = to_fs_uri(f).ok_or_else(|| err(IoCode::Open, "not a content URI"))?;
         app.android_fs()
             .open_file_readable(&uri)
-            .map_err(|e| err("open the file", e))
+            .map_err(|e| err(IoCode::Open, e))
     }
 
     pub fn write<R: tauri::Runtime>(
@@ -358,7 +358,7 @@ mod android {
         name: &str,
         bytes: &[u8],
     ) -> Result<WrittenFile, AppError> {
-        let dir = to_fs_uri(dir).ok_or_else(|| err("open the folder", "not a content URI"))?;
+        let dir = to_fs_uri(dir).ok_or_else(|| err(IoCode::Open, "not a content URI"))?;
         let fs = app.android_fs();
         let rel = match sub_dir {
             Some(s) => format!("{s}/{name}"),
@@ -367,10 +367,10 @@ mod android {
         // SAF providers pick a free name themselves (usually "name (1).pdf").
         let uri = fs
             .create_new_file(&dir, &rel, Some("application/pdf"))
-            .map_err(|e| err("create the file", e))?;
+            .map_err(|e| err(IoCode::Write, e))?;
         if let Err(e) = fs.write(&uri, bytes) {
             let _ = fs.remove_file(&uri);
-            return Err(err("write the file", e));
+            return Err(err(IoCode::Write, e));
         }
         let final_name = fs.get_name(&uri).unwrap_or_else(|_| name.to_string());
         Ok(WrittenFile {
@@ -393,7 +393,7 @@ mod android {
                 .pick_file(None, &["application/pdf"], false)
                 .map(|o| o.into_iter().collect())
         }
-        .map_err(|e| err("open the file picker", e))?;
+        .map_err(|e| err(IoCode::FilePicker, e))?;
         let fs = app.android_fs();
         Ok(uris
             .into_iter()
@@ -422,7 +422,7 @@ mod android {
         let picker = app.android_fs().picker();
         let dir = picker
             .pick_dir(None, false)
-            .map_err(|e| err("open the folder picker", e))?;
+            .map_err(|e| err(IoCode::FolderPicker, e))?;
         // Remember access across restarts: the folder is reused as the default (SPEC G4).
         if let Some(d) = &dir {
             let _ = picker.persist_uri_permission(d);
@@ -434,12 +434,13 @@ mod android {
 #[cfg(not(target_os = "android"))]
 mod android {
     use super::{DirRef, FileRef, PickedFile, WrittenFile};
-    use crate::error::AppError;
+    use crate::error::{AppError, IoCode};
 
     fn unsupported() -> AppError {
-        AppError::Io {
-            message: "Content URIs are only supported on Android.".into(),
-        }
+        AppError::plain(
+            IoCode::UriUnsupported,
+            "Content URIs are only supported on Android.",
+        )
     }
     pub fn read<R: tauri::Runtime>(
         _: &tauri::AppHandle<R>,

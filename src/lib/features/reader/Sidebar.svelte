@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import type { PDFDocumentProxy } from 'pdfjs-dist';
 	import { ChevronRight } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -106,28 +107,28 @@
 	}
 </script>
 
-<aside class="side" aria-label="Pages and contents">
+<aside class="side" aria-label={t().reader.sidebarRegion}>
 	<div class="tabs">
 		<SegmentedControl
-			label="Sidebar"
+			label={t().reader.sidebar}
 			value={kind}
 			options={[
-				{ value: 'thumbs', label: 'Pages' },
-				{ value: 'outline', label: 'Contents' }
+				{ value: 'thumbs', label: t().reader.tabPages },
+				{ value: 'outline', label: t().reader.tabContents }
 			]}
 			onchange={onkind}
 		/>
 	</div>
 
 	{#if kind === 'thumbs'}
-		<ol class="thumbs" bind:this={list} aria-label="Pages">
+		<ol class="thumbs" bind:this={list} aria-label={t().reader.tabPages}>
 			{#each pages as n (n)}
 				<li data-page={n}>
 					<button
 						type="button"
 						class="thumb"
 						aria-current={n === page ? 'page' : undefined}
-						aria-label="Page {n}"
+						aria-label={t().reader.pageN(n)}
 						onclick={() => ongo(n)}
 					>
 						<span class="paper" style:aspect-ratio={aspect} use:lazy={n}>
@@ -139,11 +140,11 @@
 			{/each}
 		</ol>
 	{:else if outline === null}
-		<p class="note">Reading the table of contents…</p>
+		<p class="note">{t().reader.readingToc}</p>
 	{:else if !outline.length}
-		<p class="note">This PDF has no table of contents. Use Pages, or search with Ctrl+F.</p>
+		<p class="note">{t().reader.noToc}</p>
 	{:else}
-		<ul class="tree" role="tree" aria-label="Contents">
+		<ul class="tree" role="tree" aria-label={t().reader.tabContents}>
 			{#each rows as { node, depth } (node.id)}
 				<li
 					role="treeitem"
@@ -158,7 +159,7 @@
 							class="twist"
 							class:open={open.has(node.id)}
 							tabindex="-1"
-							aria-label={open.has(node.id) ? 'Collapse' : 'Expand'}
+							aria-label={open.has(node.id) ? t().reader.collapse : t().reader.expand}
 							onclick={() => toggle(node.id)}
 						>
 							<ChevronRight size={14} />

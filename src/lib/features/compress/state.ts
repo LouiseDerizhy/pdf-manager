@@ -1,4 +1,5 @@
 // Compress: presets, option building and the words shown around the results.
+import { t } from '#lib/i18n/index.svelte.ts';
 import type {
 	CompressAnalysis,
 	CompressOptions,
@@ -9,28 +10,8 @@ import type {
 	StripOptions
 } from '#lib/ipc/types.ts';
 
-export const PRESETS: { value: Preset; label: string; summary: string }[] = [
-	{
-		value: 'lossless',
-		label: 'Lossless',
-		summary: 'Repacks the file without touching what you see. Usually saves only a little.'
-	},
-	{
-		value: 'balanced',
-		label: 'Balanced',
-		summary: 'Images above 150 DPI are reduced to 150 DPI, JPEG quality 75. Good for screens.'
-	},
-	{
-		value: 'strong',
-		label: 'Strong',
-		summary: 'Images reduced to 100 DPI, JPEG quality 60. Smallest files; photos look softer.'
-	},
-	{
-		value: 'custom',
-		label: 'Custom',
-		summary: 'Choose the resolution, quality and colour yourself.'
-	}
-];
+/** Presets in the order the UI offers them (labels and summaries: i18n `compress.presets`). */
+export const PRESETS: Preset[] = ['lossless', 'balanced', 'strong', 'custom'];
 
 /** Image settings of each preset (mirrors pdf-core `Preset::images`). */
 export function presetImages(p: Preset): ImageOptions | null {
@@ -75,15 +56,15 @@ export function customErrors(c: CustomInputs): Partial<Record<keyof CustomInputs
 	const threshold = n(c.thresholdDpi);
 	const quality = n(c.quality);
 	if (!Number.isFinite(target) || target < 36 || target > 1200) {
-		errors.targetDpi = 'Use 36 to 1200 DPI.';
+		errors.targetDpi = t().compress.errTarget;
 	}
 	if (!Number.isFinite(threshold) || threshold > 2400) {
-		errors.thresholdDpi = 'Use a number up to 2400 DPI.';
+		errors.thresholdDpi = t().compress.errThreshold;
 	} else if (Number.isFinite(target) && threshold < target) {
-		errors.thresholdDpi = 'Must be at least the target resolution.';
+		errors.thresholdDpi = t().compress.errThresholdLow;
 	}
 	if (!Number.isInteger(quality) || quality < 1 || quality > 100) {
-		errors.quality = 'Use a whole number from 1 to 100.';
+		errors.quality = t().compress.errQuality;
 	}
 	return errors;
 }
@@ -118,27 +99,26 @@ export function savedPercent(before: number, after: number): number {
 	return Math.min(99, Math.floor(((before - after) / before) * 100));
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-const SKIP_WORDS: [keyof SkippedImages, string, string][] = [
-	['cmyk', 'CMYK or spot-colour image', 'CMYK or spot-colour images'],
-	['jbig2', 'JBIG2 scan', 'JBIG2 scans'],
-	['jpx', 'JPEG 2000 image', 'JPEG 2000 images'],
-	['fax', 'fax-encoded scan', 'fax-encoded scans'],
-	['indexed', 'indexed-colour image', 'indexed-colour images'],
-	['masked', 'masked image', 'masked images'],
-	['tooLarge', 'very large image', 'very large images'],
-	['unsupported', 'image in another format', 'images in other formats']
+const SKIP_KEYS: (keyof SkippedImages)[] = [
+	'cmyk',
+	'jbig2',
+	'jpx',
+	'fax',
+	'indexed',
+	'masked',
+	'tooLarge',
+	'unsupported'
 ];
 
 export function skippedTotal(s: SkippedImages): number {
-	return SKIP_WORDS.reduce((n, [k]) => n + s[k], 0);
+	return SKIP_KEYS.reduce((n, k) => n + s[k], 0);
 }
 
 /** "2 CMYK images, 1 JBIG2 scan" */
 export function skippedText(s: SkippedImages): string {
-	return SKIP_WORDS.filter(([k]) => s[k] > 0)
-		.map(([k, one, many]) => plural(s[k], one, many))
+	const words = t().compress.skipped;
+	return SKIP_KEYS.filter((k) => s[k] > 0)
+		.map((k) => words[k](s[k]))
 		.join(', ');
 }
 
@@ -150,56 +130,46 @@ export function downsampleCount(a: CompressAnalysis, images: ImageOptions | null
 
 /** Honest expectation for one file under the chosen settings (SPEC 4). */
 export function expectation(a: CompressAnalysis, options: CompressOptions): string[] {
+	const m = t().compress.expect;
 	const out: string[] = [];
 	const toDownsample = downsampleCount(a, options.images);
 	const share = a.byteLen ? a.imageBytes / a.byteLen : 0;
+	const pct = Math.round(share * 100);
 	if (!a.imageCount) {
-		out.push('No images: only lossless repacking applies, so expect a small saving.');
+		out.push(m.noImages);
 	} else if (share < 0.2) {
-		out.push(
-			`Images are only ${Math.round(share * 100)}% of this file. Text and drawings make up the rest, so expect a small saving.`
-		);
+		out.push(m.smallShare(pct));
 	} else if (!options.images) {
-		out.push(
-			`Images are ${Math.round(share * 100)}% of this file. Lossless keeps them as they are; Balanced or Strong would reduce them.`
-		);
+		out.push(m.lossless(pct));
 	} else if (toDownsample) {
-		out.push(
-			`${plural(toDownsample, 'image', 'images')} will be reduced to ${options.images.targetDpi} DPI (images are ${Math.round(share * 100)}% of the file).`
-		);
+		out.push(m.reduce(toDownsample, options.images.targetDpi, pct));
 	} else if (a.eligible) {
-		const dpi = a.maxDpi ? ` (highest ${Math.round(a.maxDpi)} DPI)` : '';
-		out.push(
-			`Images are already at or below ${options.images.thresholdDpi} DPI${dpi}. They are only re-encoded where that is clearly smaller.`
-		);
+		out.push(m.alreadyLow(options.images.thresholdDpi, a.maxDpi ? Math.round(a.maxDpi) : null));
 	}
-	const skipped = skippedTotal(a.skipped);
-	if (skipped && options.images) {
-		out.push(`Left unchanged because they cannot be re-encoded safely: ${skippedText(a.skipped)}.`);
-	}
-	if (a.encrypted) out.push('The result keeps the same password.');
+	if (skippedTotal(a.skipped) && options.images) out.push(m.skipped(skippedText(a.skipped)));
+	if (a.encrypted) out.push(m.password);
 	return out;
 }
 
 /** Notes for the results table. */
 export function reportNotes(r: CompressReport): string[] {
+	const m = t().compress.notes;
 	const notes: string[] = [];
-	if (r.keptOriginal) notes.push('already optimal, no new file (original unchanged)');
-	if (r.imagesDownsampled) notes.push(`${plural(r.imagesDownsampled, 'image', 'images')} reduced`);
+	if (r.keptOriginal) notes.push(m.kept);
+	if (r.imagesDownsampled) notes.push(m.reduced(r.imagesDownsampled));
 	const reencoded = r.imagesRecompressed - r.imagesDownsampled;
-	if (reencoded > 0) notes.push(`${plural(reencoded, 'image', 'images')} re-encoded`);
-	if (skippedTotal(r.skipped)) notes.push(`unchanged: ${skippedText(r.skipped)}`);
-	if (r.duplicatesMerged)
-		notes.push(`${plural(r.duplicatesMerged, 'duplicate', 'duplicates')} merged`);
+	if (reencoded > 0) notes.push(m.reencoded(reencoded));
+	if (skippedTotal(r.skipped)) notes.push(m.unchanged(skippedText(r.skipped)));
+	if (r.duplicatesMerged) notes.push(m.duplicates(r.duplicatesMerged));
 	const removed = [
-		r.removed.metadata && 'metadata',
-		r.removed.thumbnails && plural(r.removed.thumbnails, 'thumbnail', 'thumbnails'),
-		r.removed.attachments && plural(r.removed.attachments, 'attachment', 'attachments'),
-		r.removed.javascript && plural(r.removed.javascript, 'script', 'scripts')
+		r.removed.metadata && m.metadata,
+		r.removed.thumbnails && m.thumbnails(r.removed.thumbnails),
+		r.removed.attachments && m.attachments(r.removed.attachments),
+		r.removed.javascript && m.scripts(r.removed.javascript)
 	].filter(Boolean);
-	if (removed.length) notes.push(`removed ${removed.join(', ')}`);
-	if (!notes.length) notes.push('repacked without changing content');
-	if (r.encrypted) notes.push('password kept');
+	if (removed.length) notes.push(m.removed(removed.join(', ')));
+	if (!notes.length) notes.push(m.repacked);
+	if (r.encrypted) notes.push(m.password);
 	const [first, ...rest] = notes;
 	// Sentence case for the first note only; the rest continue the sentence.
 	return first ? [first[0]!.toUpperCase() + first.slice(1), ...rest] : [];

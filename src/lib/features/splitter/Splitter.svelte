@@ -17,6 +17,7 @@
 		WrittenFile
 	} from '#lib/ipc/types.ts';
 	import { closePdf, fileKey } from '#lib/pdf/loader.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { dirLabel, files } from '#lib/platform/index.ts';
 	import { rememberOutputDir, rememberedOutputDir, session } from '#lib/session.svelte.ts';
 	import {
@@ -192,10 +193,7 @@
 		remembered = !!saved;
 		outputDir = saved ?? (gw.hasDefaultOutputDir ? await gw.defaultOutputDir(file.file) : null);
 		if (gw.kind === 'android' && file.size > ANDROID_LARGE) {
-			toasts.push(
-				'info',
-				'This file is larger than 200 MB. Splitting it may run out of memory on this device.'
-			);
+			toasts.push('info', t().split.largeFile);
 		}
 		await load();
 	}
@@ -258,9 +256,9 @@
 		if (!plan) return;
 		try {
 			await navigator.clipboard.writeText(copyList(plan.outputs));
-			toasts.push('success', 'File names copied.');
+			toasts.push('success', t().common.copied);
 		} catch {
-			toasts.push('error', 'Could not copy to the clipboard.');
+			toasts.push('error', t().common.copyFailed);
 		}
 	}
 
@@ -291,11 +289,7 @@
 			);
 			const skipped = result.written.filter((w) => w.skipped).length;
 			const made = result.written.length - skipped;
-			toasts.push(
-				'success',
-				`Split into ${made} ${made === 1 ? 'file' : 'files'}.` +
-					(skipped ? ` ${skipped} skipped because they already exist.` : '')
-			);
+			toasts.push('success', t().split.result(made, skipped));
 		} catch (e) {
 			toasts.push(isKind(e, 'cancelled') ? 'info' : 'error', errorMessage(e));
 		} finally {
@@ -348,30 +342,21 @@
 	);
 	const fieldMark = $derived(rangeField ? marked(inputs[rangeField], planError) : null);
 	const generalError = $derived(planError && !fieldMark ? errorMessage(planError) : null);
-	const modeHint = $derived(MODES.find((m) => m.value === modeName)?.hint ?? '');
+	const modeHint = $derived(t().split.modes[modeName].hint);
 	const canRun = $derived(!!plan && !!outputDir && !running && plan.outputs.length > 0);
-	const runLabel = $derived(
-		plan
-			? `Split into ${plan.outputs.length} ${plan.outputs.length === 1 ? 'file' : 'files'}`
-			: 'Split'
-	);
+	const runLabel = $derived(plan ? t().split.run(plan.outputs.length) : t().split.runIdle);
 </script>
 
 <svelte:window {onkeydown} />
 
 <section class="page">
-	<PageHeader
-		title="Split"
-		lede="Cut one PDF into several files: by page ranges, every few pages, or one file per page."
-	/>
+	<PageHeader title={t().split.title} lede={t().split.lede} />
 
 	{#if !source}
 		<Dropzone
-			title={gw.kind === 'android' ? 'Choose a PDF to split' : 'Drop a PDF to split'}
-			hint={gw.kind === 'android'
-				? 'The original file is never changed. You choose where the new files go.'
-				: 'The original file is never changed. New files are saved next to it.'}
-			action="Choose PDF"
+			title={gw.kind === 'android' ? t().split.dropTitleAndroid : t().split.dropTitle}
+			hint={gw.kind === 'android' ? t().split.dropHintAndroid : t().split.dropHint}
+			action={t().common.choosePdf}
 			active={dragging}
 			onpick={pick}
 			ondropfiles={(f) => {
@@ -385,12 +370,11 @@
 			<div class="file-text">
 				<p class="name">{source.name}</p>
 				<p class="meta mono">
-					{#if info}{info.pageCount}
-						{info.pageCount === 1 ? 'page' : 'pages'}{#if info.encrypted}
-							· password-protected{/if}{:else}Reading…{/if}
+					{#if info}{t().common.pages(info.pageCount)}{#if info.encrypted},
+							{t().common.passwordProtected}{/if}{:else}{t().common.reading}{/if}
 				</p>
 			</div>
-			<Button variant="ghost" onclick={pick} disabled={running}>Choose another</Button>
+			<Button variant="ghost" onclick={pick} disabled={running}>{t().common.chooseAnother}</Button>
 		</div>
 
 		{#if needsPassword && !info}
@@ -403,26 +387,27 @@
 			>
 				<TextField
 					id="pdf-password"
-					label="Password"
+					label={t().common.password}
 					type="password"
 					bind:value={password}
 					error={passwordError}
-					hint="This PDF is password-protected. The split files are saved without a password."
+					hint={t().split.passwordHint}
 					autocomplete="off"
 				/>
-				<Button type="submit" variant="primary">Unlock</Button>
+				<Button type="submit" variant="primary">{t().common.unlock}</Button>
 			</form>
 		{/if}
 
 		{#if info}
 			<section class="block" aria-labelledby="how">
-				<h2 id="how">How to split</h2>
+				<h2 id="how">{t().split.how}</h2>
 				<SegmentedControl
-					label="Split mode"
+					label={t().split.modeLabel}
 					bind:value={modeName}
-					options={MODES.filter((m) => m.value !== 'bookmarks' || info?.outline.length).map(
-						(m) => ({ value: m.value, label: m.label })
-					)}
+					options={MODES.filter((m) => m !== 'bookmarks' || info?.outline.length).map((m) => ({
+						value: m,
+						label: t().split.modes[m].label
+					}))}
 				/>
 				<p class="hint">{modeHint}</p>
 
@@ -430,19 +415,17 @@
 					{#if modeName === 'ranges' || modeName === 'extract'}
 						<TextField
 							id="split-ranges"
-							label="Pages"
+							label={t().split.pages}
 							mono
 							bind:value={inputs[modeName]}
 							placeholder="1-3, 5, 8-end"
-							hint={modeName === 'extract'
-								? 'Examples: 1-3, 5, 8-end · odd · even · end-2'
-								: 'Each range becomes one file. Examples: 1-3, 5, 8-end'}
+							hint={modeName === 'extract' ? t().split.extractHint : t().split.rangesHint}
 							error={fieldMark?.message ?? null}
 						/>
 					{:else if modeName === 'everyN'}
 						<TextField
 							id="split-every"
-							label="Pages per file"
+							label={t().split.perFile}
 							type="number"
 							min="1"
 							max={info.pageCount}
@@ -451,58 +434,54 @@
 					{:else if modeName === 'equalParts'}
 						<TextField
 							id="split-parts"
-							label="Number of files"
+							label={t().split.parts}
 							type="number"
 							min="1"
 							max={info.pageCount}
 							bind:value={inputs.equalParts}
-							hint="Leftover pages go to the first files."
+							hint={t().split.partsHint}
 						/>
 					{:else if modeName === 'cutAfter'}
 						<TextField
 							id="split-cuts"
-							label="Cut after pages"
+							label={t().split.cutAfter}
 							mono
 							bind:value={inputs.cutAfter}
 							placeholder="3, 7"
-							hint="Or click the scissors between the pages below."
+							hint={t().split.cutHint}
 							error={fieldMark?.message ?? null}
 						/>
 					{:else if modeName === 'bookmarks'}
 						<Select
 							id="split-level"
-							label="Bookmark level"
+							label={t().split.level}
 							value={String(inputs.level)}
 							onchange={(e) => (inputs.level = Number(e.currentTarget.value))}
 							options={[
-								{ value: '1', label: 'Chapters (level 1)' },
-								{ value: '2', label: 'Sections (level 2)' },
-								{ value: '3', label: 'Subsections (level 3)' }
+								{ value: '1', label: t().split.level1 },
+								{ value: '2', label: t().split.level2 },
+								{ value: '3', label: t().split.level3 }
 							]}
 						/>
 					{:else if modeName === 'maxSize'}
 						<TextField
 							id="split-maxsize"
-							label="Largest file size (MB)"
+							label={t().split.maxSize}
 							type="number"
 							min="0.01"
 							step="any"
 							bind:value={inputs.maxMb}
-							hint="Sizes are estimated before splitting and checked after."
+							hint={t().split.maxSizeHint}
 						/>
 						{#if oversized.length}
 							<p class="error" role="status">
 								<CircleAlert size={16} strokeWidth={2.5} aria-hidden="true" />
-								{oversized.length === 1 ? 'Page' : 'Pages'}
-								{oversized.join(', ')}
-								{oversized.length === 1 ? 'is' : 'are'} larger than {formatBytes(maxBytes)} on
-								{oversized.length === 1 ? 'its' : 'their'} own, so
-								{oversized.length === 1 ? 'it gets' : 'each gets'} a file that is over the limit.
+								{t().split.oversized(oversized, formatBytes(maxBytes))}
 							</p>
 						{/if}
-						{#if !sizeReady && !planError}<p class="hint">Estimating sizes…</p>{/if}
+						{#if !sizeReady && !planError}<p class="hint">{t().split.estimating}</p>{/if}
 					{:else if modeName === 'list'}
-						<p class="hint">Write the files in the list below, one per line: name | pages.</p>
+						<p class="hint">{t().split.listHint}</p>
 					{/if}
 
 					{#if fieldMark}
@@ -529,7 +508,7 @@
 			</section>
 
 			<section class="block" aria-labelledby="names">
-				<h2 id="names">File names</h2>
+				<h2 id="names">{t().split.names}</h2>
 				<NamesEditor
 					bind:text={names}
 					bind:pattern
@@ -553,10 +532,10 @@
 			</section>
 
 			<section class="block" aria-labelledby="save">
-				<h2 id="save">Save</h2>
+				<h2 id="save">{t().common.save}</h2>
 				<div class="row">
 					<div class="row-text">
-						<p class="label">Folder</p>
+						<p class="label">{t().common.folder}</p>
 						<p class="meta mono">
 							{dirLabel(outputDir)}{#if subDir}<span class="sub">
 									{gw.kind === 'desktop' ? '\\' : '/'}{subDir}
@@ -566,42 +545,44 @@
 					<div class="row-actions">
 						{#if remembered && gw.hasDefaultOutputDir}
 							<Button variant="ghost" size="sm" onclick={useSourceFolder}>
-								Use the PDF's folder
+								{t().split.useSourceFolder}
 							</Button>
 						{/if}
-						<Button size="sm" onclick={chooseDir} disabled={running}>Change folder</Button>
+						<Button size="sm" onclick={chooseDir} disabled={running}>
+							{t().common.changeFolder}
+						</Button>
 					</div>
 				</div>
 				<div class="options">
 					<Toggle
 						id="split-subfolder"
-						label="Put the files in a new folder"
+						label={t().split.subfolder}
 						hint={source ? `${stem(source.name)}_split` : ''}
 						bind:checked={subfolder}
 					/>
 					<Toggle
 						id="split-meta"
-						label="Keep title and author"
-						hint="Copies the document information into every file."
+						label={t().split.keepMeta}
+						hint={t().split.keepMetaHint}
 						bind:checked={keepMetadata}
 					/>
 					{#if info.outline.length}
 						<Toggle
 							id="split-bookmarks"
-							label="Keep bookmarks"
-							hint="Each file gets the bookmarks that point to its pages."
+							label={t().split.keepBookmarks}
+							hint={t().split.keepBookmarksHint}
 							bind:checked={keepBookmarks}
 						/>
 					{/if}
 					{#if gw.kind !== 'android'}
 						<Select
 							id="split-conflict"
-							label="If a file with the same name exists"
+							label={t().common.conflictLabel}
 							bind:value={conflict}
 							options={[
-								{ value: 'rename', label: 'Keep both (add a number)' },
-								{ value: 'overwrite', label: 'Replace it' },
-								{ value: 'skip', label: 'Skip this file' }
+								{ value: 'rename', label: t().common.conflictRename },
+								{ value: 'overwrite', label: t().common.conflictOverwrite },
+								{ value: 'skip', label: t().common.conflictSkipFile }
 							]}
 						/>
 					{/if}
@@ -610,16 +591,16 @@
 
 			<div class="run">
 				<Button variant="primary" onclick={run} disabled={!canRun}>{runLabel}</Button>
-				{#if running}<Button onclick={cancel}>Cancel</Button>{/if}
-				{#if !outputDir}<span class="hint">Choose a folder to save the files.</span>{/if}
-				{#if canRun}<span class="hint kbd">Ctrl + Enter</span>{/if}
+				{#if running}<Button onclick={cancel}>{t().common.cancel}</Button>{/if}
+				{#if !outputDir}<span class="hint">{t().common.chooseFolderFirst}</span>{/if}
+				{#if canRun}<span class="hint kbd">{t().common.ctrlEnter}</span>{/if}
 			</div>
 
 			{#if running || progress}
 				<ProgressBar
-					label={running ? 'Splitting' : 'Done'}
+					label={running ? t().split.running : t().common.done}
 					value={progress && progress.total ? progress.done / progress.total : null}
-					detail={`${written.length} of ${plan?.outputs.length ?? 0} files written`}
+					detail={t().split.progress(written.length, plan?.outputs.length ?? 0)}
 				/>
 			{/if}
 
@@ -627,17 +608,17 @@
 				{#if overLimit.length && ranLimit !== null}
 					<p class="error" role="status">
 						<CircleAlert size={16} strokeWidth={2.5} aria-hidden="true" />
-						{overLimit.length}
-						{overLimit.length === 1 ? 'file came' : 'files came'} out larger than {formatBytes(
-							ranLimit
-						)}. Try a smaller limit.
+						{t().split.overLimit(overLimit.length, formatBytes(ranLimit))}
 					</p>
 				{/if}
 				<div class="results">
 					<div class="results-head">
-						<h2>Created</h2>
+						<h2>{t().split.created}</h2>
 						{#if gw.canReveal}
-							<Button size="sm" onclick={reveal}><FolderOpen size={14} /> Open folder</Button>
+							<Button size="sm" onclick={reveal}>
+								<FolderOpen size={14} />
+								{t().common.openFolder}
+							</Button>
 						{/if}
 					</div>
 					<ul>
@@ -645,10 +626,11 @@
 							<li>
 								<span class="mono">{w.name}</span>
 								{#if !w.skipped}<span class="meta size mono">{formatBytes(w.bytes)}</span>{/if}
-								{#if w.skipped}<span class="meta">skipped, already exists</span>
+								{#if w.skipped}<span class="meta">{t().common.skippedExists}</span>
 								{:else}
 									<Button variant="ghost" size="sm" onclick={() => openInReader(w)}>
-										<BookOpen size={14} /> Open in Reader
+										<BookOpen size={14} />
+										{t().common.openInReader}
 									</Button>
 								{/if}
 							</li>

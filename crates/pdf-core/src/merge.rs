@@ -16,7 +16,7 @@
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{PdfError, Result, guard};
+use crate::error::{PdfError, PlanIssue, Result, guard};
 use crate::extract::{ExtractOptions, build_outline, extract_pages, save};
 use crate::inspect::{OutlineEntry, PageInfo, load_document, outline, page_info};
 use crate::progress::{Progress, ProgressSink};
@@ -201,10 +201,10 @@ pub struct MergePlan {
 /// Plan a merge. `files[i]` are the pages of input `i` as [`crate::inspect`] reports them.
 pub fn preview_merge(files: &[Vec<PageInfo>], req: &MergeRequest) -> Result<MergePlan> {
     if req.files.is_empty() {
-        return Err(invalid("Add at least one PDF to merge."));
+        return Err(invalid(PlanIssue::NoFiles));
     }
     if files.len() != req.files.len() {
-        return Err(invalid("The file list changed. Try again."));
+        return Err(invalid(PlanIssue::FileListChanged));
     }
     let mut warnings = Vec::new();
 
@@ -222,9 +222,7 @@ pub fn preview_merge(files: &[Vec<PageInfo>], req: &MergeRequest) -> Result<Merg
             return Err(PdfError::NoPages.in_file(i, &spec.name));
         }
         if spec.rotate % 90 != 0 {
-            return Err(
-                invalid("Rotation must be 0, 90, 180 or 270 degrees.").in_file(i, &spec.name)
-            );
+            return Err(invalid(PlanIssue::BadRotation).in_file(i, &spec.name));
         }
         let numbers: Vec<u32> = if spec.ranges.trim().is_empty() {
             (1..=pages.len() as u32).collect()
@@ -283,9 +281,7 @@ pub fn preview_merge(files: &[Vec<PageInfo>], req: &MergeRequest) -> Result<Merg
                         || w * PT_PER_MM > MAX_SIDE_PT
                         || h * PT_PER_MM > MAX_SIDE_PT
                     {
-                        return Err(invalid(
-                            "Enter a page size between 1 and 5080 mm on each side.",
-                        ));
+                        return Err(invalid(PlanIssue::BadPageSize));
                     }
                     let (short, long) = (w.min(h) * PT_PER_MM, w.max(h) * PT_PER_MM);
                     let landscape = match orientation {
@@ -304,13 +300,11 @@ pub fn preview_merge(files: &[Vec<PageInfo>], req: &MergeRequest) -> Result<Merg
                 }
             };
             if margin_mm.is_nan() || margin_mm < 0.0 {
-                return Err(invalid("The margin cannot be negative."));
+                return Err(invalid(PlanIssue::NegativeMargin));
             }
             let m = margin_mm * PT_PER_MM;
             if w - 2.0 * m < 1.0 || h - 2.0 * m < 1.0 {
-                return Err(invalid(
-                    "The margin is too large for this page size: nothing would be left to print on.",
-                ));
+                return Err(invalid(PlanIssue::MarginTooLarge));
             }
             Some((w, h, m, scaling, auto_rotate))
         }
@@ -395,7 +389,7 @@ pub fn preview_merge(files: &[Vec<PageInfo>], req: &MergeRequest) -> Result<Merg
         }
     }
     if pages.iter().all(|p| p.file.is_none()) {
-        return Err(invalid("No pages selected."));
+        return Err(invalid(PlanIssue::NoPages));
     }
     if uniform.is_some() {
         warnings.push(MergeWarning::AnnotationsDropped);
@@ -429,10 +423,8 @@ fn crop_size(info: &PageInfo) -> (f64, f64) {
     (c[2] - c[0], c[3] - c[1])
 }
 
-fn invalid(message: impl Into<String>) -> PdfError {
-    PdfError::InvalidPlan {
-        message: message.into(),
-    }
+fn invalid(issue: PlanIssue) -> PdfError {
+    issue.into()
 }
 
 // ---------------------------------------------------------------------------

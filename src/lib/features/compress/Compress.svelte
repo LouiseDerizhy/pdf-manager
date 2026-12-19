@@ -29,6 +29,7 @@
 		Toggle,
 		toasts
 	} from '#lib/ui/index.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { formatBytes } from '../splitter/state.ts';
 	import {
 		PRESETS,
@@ -93,7 +94,7 @@
 	});
 	const finished = $derived(entries.filter((e) => e.report));
 	const sum = $derived(totals(finished.map((e) => e.report!)));
-	const presetInfo = $derived(PRESETS.find((p) => p.value === preset)!);
+	const presetInfo = $derived(t().compress.presets[preset]);
 
 	onMount(() => {
 		let off: (() => void) | undefined;
@@ -139,10 +140,7 @@
 				saved ?? (gw.hasDefaultOutputDir ? await gw.defaultOutputDir(fresh[0]!.picked.file) : null);
 		}
 		if (gw.kind === 'android' && fresh.some((f) => f.picked.size > ANDROID_LARGE)) {
-			toasts.push(
-				'info',
-				'A file is larger than 200 MB. Compressing it may run out of memory on this device.'
-			);
+			toasts.push('info', t().compress.largeFile);
 		}
 		// One at a time: each analysis reads a whole file in Rust.
 		for (const f of fresh) await analyze(f.id);
@@ -243,11 +241,7 @@
 			);
 			const done = batch.filter((e) => e.report).length;
 			const failed = batch.filter((e) => e.failed).length;
-			toasts.push(
-				failed ? 'error' : 'success',
-				`Compressed ${done} of ${batch.length} ${batch.length === 1 ? 'file' : 'files'}.` +
-					(failed ? ` ${failed} could not be compressed; see the table.` : '')
-			);
+			toasts.push(failed ? 'error' : 'success', t().compress.result(done, batch.length, failed));
 		} catch (e) {
 			toasts.push(isKind(e, 'cancelled') ? 'info' : 'error', errorMessage(e));
 		} finally {
@@ -285,29 +279,27 @@
 	const progressDetail = $derived.by(() => {
 		if (!progress) return '';
 		const n = (progress.output ?? 0) + 1;
+		const m = t().compress;
 		const stage =
 			progress.stage === 'images'
-				? `image ${progress.done + 1} of ${progress.total}`
+				? m.stageImage(progress.done + 1, progress.total)
 				: progress.stage === 'write'
-					? 'writing'
-					: 'repacking';
-		return `File ${n} of ${ready.length}, ${stage}`;
+					? m.stageWrite
+					: m.stageRepack;
+		return m.progress(n, ready.length, stage);
 	});
 </script>
 
 <svelte:window {onkeydown} />
 
 <section class="page">
-	<PageHeader
-		title="Compress"
-		lede="Make PDFs smaller. Most of the saving comes from lowering image quality; files that are mostly text shrink very little."
-	/>
+	<PageHeader title={t().compress.title} lede={t().compress.lede} />
 
 	{#if entries.length === 0}
 		<Dropzone
-			title={gw.kind === 'android' ? 'Choose PDFs to compress' : 'Drop PDFs to compress'}
-			hint="Several files at once is fine. If a result would be larger, the original is kept."
-			action="Choose PDFs"
+			title={gw.kind === 'android' ? t().compress.dropTitleAndroid : t().compress.dropTitle}
+			hint={t().compress.dropHint}
+			action={t().common.choosePdfs}
 			multiple
 			active={dragging}
 			onpick={pick}
@@ -316,10 +308,9 @@
 	{:else}
 		<section class="block" aria-labelledby="files">
 			<div class="head">
-				<h2 id="files">Files</h2>
+				<h2 id="files">{t().compress.files}</h2>
 				<span class="meta mono">
-					{entries.length}
-					{entries.length === 1 ? 'file' : 'files'}, {formatBytes(
+					{t().common.files(entries.length)}, {formatBytes(
 						entries.reduce((s, e) => s + e.picked.size, 0)
 					)}
 				</span>
@@ -331,9 +322,7 @@
 						<div class="about">
 							<p class="name">{e.picked.name}</p>
 							<p class="meta mono">
-								{a ? `${a.pageCount} ${a.pageCount === 1 ? 'page' : 'pages'}, ` : ''}{formatBytes(
-									e.picked.size
-								)}
+								{a ? `${t().common.pages(a.pageCount)}, ` : ''}{formatBytes(e.picked.size)}
 							</p>
 						</div>
 						{#if a}
@@ -342,15 +331,15 @@
 								<div
 									class="bar"
 									role="img"
-									aria-label="Images are {Math.round(imageShare(a) * 100)}% of the file"
+									aria-label={t().compress.imageShareLabel(Math.round(imageShare(a) * 100))}
 								>
 									<span class="img" style:width="{imageShare(a) * 100}%"></span>
 								</div>
 								<p class="meta">
 									{a.imageCount
-										? `${a.imageCount} ${a.imageCount === 1 ? 'image' : 'images'}, ${Math.round(imageShare(a) * 100)}% of the file`
-										: 'No images'}{options?.images && downsampleCount(a, options.images)
-										? `; ${downsampleCount(a, options.images)} to reduce`
+										? t().compress.imageLine(a.imageCount, Math.round(imageShare(a) * 100))
+										: t().compress.noImages}{options?.images && downsampleCount(a, options.images)
+										? t().compress.toReduce(downsampleCount(a, options.images))
 										: ''}
 								</p>
 							</div>
@@ -364,23 +353,23 @@
 							>
 								<TextField
 									id="pw-{e.id}"
-									label="Password"
+									label={t().common.password}
 									type="password"
 									bind:value={e.password}
 									error={e.passwordError}
 									autocomplete="off"
 								/>
-								<Button type="submit" size="sm">Unlock</Button>
+								<Button type="submit" size="sm">{t().common.unlock}</Button>
 							</form>
 						{:else if e.loadError}
 							<p class="error" role="alert">
 								<CircleAlert size={14} aria-hidden="true" />{e.loadError}
 							</p>
 						{:else}
-							<p class="meta">Reading…</p>
+							<p class="meta">{t().common.reading}</p>
 						{/if}
 						<IconButton
-							label="Remove {e.picked.name}"
+							label={t().compress.remove(e.picked.name)}
 							onclick={() => remove(e.id)}
 							disabled={running}
 						>
@@ -395,23 +384,23 @@
 				{/each}
 			</ul>
 			<div class="add">
-				<Button onclick={pick} disabled={running}><Plus size={14} /> Add PDFs</Button>
+				<Button onclick={pick} disabled={running}><Plus size={14} /> {t().compress.add}</Button>
 			</div>
 		</section>
 
 		<section class="block" aria-labelledby="how">
-			<h2 id="how">How much</h2>
+			<h2 id="how">{t().compress.how}</h2>
 			<SegmentedControl
-				label="Compression"
+				label={t().compress.presetLabel}
 				bind:value={preset}
-				options={PRESETS.map((p) => ({ value: p.value, label: p.label }))}
+				options={PRESETS.map((p) => ({ value: p, label: t().compress.presets[p].label }))}
 			/>
 			<p class="summary">{presetInfo.summary}</p>
 			{#if preset === 'custom'}
 				<div class="grid">
 					<TextField
 						id="c-target"
-						label="Reduce images to (DPI)"
+						label={t().compress.targetDpi}
 						mono
 						inputmode="numeric"
 						bind:value={custom.targetDpi}
@@ -419,7 +408,7 @@
 					/>
 					<TextField
 						id="c-threshold"
-						label="Only images above (DPI)"
+						label={t().compress.thresholdDpi}
 						mono
 						inputmode="numeric"
 						bind:value={custom.thresholdDpi}
@@ -427,65 +416,64 @@
 					/>
 					<TextField
 						id="c-quality"
-						label="JPEG quality (1–100)"
+						label={t().compress.quality}
 						mono
 						inputmode="numeric"
 						bind:value={custom.quality}
 						error={errors.quality}
 					/>
 				</div>
-				<Toggle
-					id="c-gray"
-					label="Convert colour images to grayscale"
-					bind:checked={custom.grayscale}
-				/>
+				<Toggle id="c-gray" label={t().compress.grayscale} bind:checked={custom.grayscale} />
 			{/if}
 			<p class="note">
-				Text, vector drawings, links, forms and bookmarks are never changed. CMYK, JBIG2 and other
-				images that cannot be re-encoded safely stay as they are.
+				{t().compress.untouched}
 			</p>
 		</section>
 
 		<section class="block" aria-labelledby="extras">
-			<h2 id="extras">Also remove</h2>
+			<h2 id="extras">{t().compress.alsoRemove}</h2>
 			<div class="options">
 				<Toggle
 					id="s-meta"
-					label="Document information and XMP metadata"
-					hint={found.metadata ? `Found in ${found.metadata} of ${ready.length}` : 'None found'}
+					label={t().compress.metadata}
+					hint={found.metadata
+						? t().compress.foundIn(found.metadata, ready.length)
+						: t().compress.noneFound}
 					bind:checked={strip.metadata}
 				/>
 				<Toggle
 					id="s-thumb"
-					label="Embedded page thumbnails"
-					hint={found.thumbnails ? `Found in ${found.thumbnails} of ${ready.length}` : 'None found'}
+					label={t().compress.thumbnails}
+					hint={found.thumbnails
+						? t().compress.foundIn(found.thumbnails, ready.length)
+						: t().compress.noneFound}
 					bind:checked={strip.thumbnails}
 				/>
 				<Toggle
 					id="s-attach"
-					label="Attached files"
+					label={t().compress.attachments}
 					hint={found.attachments
-						? `Found in ${found.attachments} of ${ready.length}. They are deleted from the copy.`
-						: 'None found'}
+						? t().compress.attachmentsFound(found.attachments, ready.length)
+						: t().compress.noneFound}
 					bind:checked={strip.attachments}
 				/>
 				<Toggle
 					id="s-js"
-					label="JavaScript"
+					label={t().compress.javascript}
 					hint={found.javascript
-						? `Found in ${found.javascript} of ${ready.length}. Form calculations stop working.`
-						: 'None found'}
+						? t().compress.javascriptFound(found.javascript, ready.length)
+						: t().compress.noneFound}
 					bind:checked={strip.javascript}
 				/>
 			</div>
 		</section>
 
 		<section class="block" aria-labelledby="save">
-			<h2 id="save">Save</h2>
+			<h2 id="save">{t().common.save}</h2>
 			<div class="save-grid">
 				<TextField
 					id="c-suffix"
-					label="Add to file names"
+					label={t().compress.suffix}
 					mono
 					bind:value={suffix}
 					hint={entries[0]
@@ -494,27 +482,29 @@
 				/>
 				<div class="row-folder">
 					<div class="folder-text">
-						<p class="label">Folder</p>
+						<p class="label">{t().common.folder}</p>
 						<p class="meta mono">{dirLabel(outputDir)}</p>
 					</div>
 					<div class="folder-actions">
 						{#if remembered && gw.hasDefaultOutputDir}
 							<Button variant="ghost" size="sm" onclick={useSourceFolder}>
-								Use the first PDF's folder
+								{t().compress.useFirstFolder}
 							</Button>
 						{/if}
-						<Button size="sm" onclick={chooseDir} disabled={running}>Change folder</Button>
+						<Button size="sm" onclick={chooseDir} disabled={running}>
+							{t().common.changeFolder}
+						</Button>
 					</div>
 				</div>
 				{#if gw.kind !== 'android'}
 					<Select
 						id="c-conflict"
-						label="If a file with the same name exists"
+						label={t().common.conflictLabel}
 						bind:value={conflict}
 						options={[
-							{ value: 'rename', label: 'Keep both (add a number)' },
-							{ value: 'overwrite', label: 'Replace it' },
-							{ value: 'skip', label: 'Skip saving' }
+							{ value: 'rename', label: t().common.conflictRename },
+							{ value: 'overwrite', label: t().common.conflictOverwrite },
+							{ value: 'skip', label: t().common.conflictSkip }
 						]}
 					/>
 				{/if}
@@ -523,18 +513,17 @@
 
 		<div class="run">
 			<Button variant="primary" onclick={run} disabled={!canRun}>
-				Compress {ready.length}
-				{ready.length === 1 ? 'file' : 'files'}
+				{t().compress.run(ready.length)}
 			</Button>
-			{#if running}<Button onclick={cancel}>Cancel</Button>{/if}
-			{#if !outputDir}<span class="hint">Choose a folder to save the files.</span>{/if}
-			{#if !options}<span class="hint">Fix the custom settings first.</span>{/if}
-			{#if canRun}<span class="hint kbd">Ctrl + Enter</span>{/if}
+			{#if running}<Button onclick={cancel}>{t().common.cancel}</Button>{/if}
+			{#if !outputDir}<span class="hint">{t().common.chooseFolderFirst}</span>{/if}
+			{#if !options}<span class="hint">{t().compress.fixCustom}</span>{/if}
+			{#if canRun}<span class="hint kbd">{t().common.ctrlEnter}</span>{/if}
 		</div>
 
 		{#if running}
 			<ProgressBar
-				label={runningFile ? `Compressing ${runningFile}` : 'Compressing'}
+				label={runningFile ? t().compress.runningFile(runningFile) : t().compress.running}
 				value={progress
 					? ((progress.output ?? 0) +
 							(progress.stage === 'images' && progress.total
@@ -551,26 +540,27 @@
 		{#if ran && finished.length + entries.filter((e) => e.failed).length > 0}
 			<section class="block" aria-labelledby="results">
 				<div class="head">
-					<h2 id="results">Results</h2>
+					<h2 id="results">{t().compress.results}</h2>
 					{#if sum.before}
 						<span class="total mono">
-							{formatBytes(sum.before)} → {formatBytes(sum.after)}, saved {savedPercent(
-								sum.before,
-								sum.after
-							)}%
+							{t().compress.total(
+								formatBytes(sum.before),
+								formatBytes(sum.after),
+								savedPercent(sum.before, sum.after)
+							)}
 						</span>
 					{/if}
 				</div>
 				<div class="scroll">
 					<table>
-						<caption class="sr">Compression results</caption>
+						<caption class="sr">{t().compress.tableCaption}</caption>
 						<thead>
 							<tr>
-								<th scope="col">Name</th>
-								<th scope="col" class="num">Before</th>
-								<th scope="col" class="num">After</th>
-								<th scope="col" class="num">Saved</th>
-								<th scope="col">Notes</th>
+								<th scope="col">{t().compress.colName}</th>
+								<th scope="col" class="num">{t().compress.colBefore}</th>
+								<th scope="col" class="num">{t().compress.colAfter}</th>
+								<th scope="col" class="num">{t().compress.colSaved}</th>
+								<th scope="col">{t().compress.colNotes}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -598,12 +588,11 @@
 												<CircleAlert size={14} aria-hidden="true" />{e.failed}
 											</span>
 										{:else if r}
-											{reportNotes(r).join('; ')}{e.written?.skipped
-												? '; not saved: a file with that name exists'
-												: ''}
+											{reportNotes(r).join('; ')}{e.written?.skipped ? t().compress.notSaved : ''}
 											{#if e.written && !e.written.skipped && e.written.file}
 												<Button variant="ghost" size="sm" onclick={() => openInReader(e.written!)}>
-													<BookOpen size={14} /> Open
+													<BookOpen size={14} />
+													{t().compress.open}
 												</Button>
 											{/if}
 										{/if}
@@ -615,7 +604,10 @@
 				</div>
 				{#if gw.canReveal && entries.some((e) => e.written?.file)}
 					<div>
-						<Button size="sm" onclick={reveal}><FolderOpen size={14} /> Open folder</Button>
+						<Button size="sm" onclick={reveal}>
+							<FolderOpen size={14} />
+							{t().common.openFolder}
+						</Button>
 					</div>
 				{/if}
 			</section>

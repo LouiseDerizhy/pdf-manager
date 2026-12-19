@@ -2,7 +2,7 @@
 //!
 //! The plan layer (modes, names, preview) lives on top of [`split_groups`].
 
-use crate::error::{PdfError, Result, guard};
+use crate::error::{PdfError, PlanIssue, Result, guard};
 use crate::extract::{ExtractOptions, extract_pages, save};
 use crate::inspect::load_document;
 use crate::progress::{Progress, ProgressSink};
@@ -21,9 +21,7 @@ pub fn split_groups(
     on_output: &mut dyn FnMut(usize, Vec<u8>) -> Result<()>,
 ) -> Result<()> {
     if groups.is_empty() {
-        return Err(PdfError::InvalidPlan {
-            message: "Nothing to split: the plan has no outputs.".into(),
-        });
+        return Err(PlanIssue::NoOutputs.into());
     }
     let doc = load_document(input, password)?;
     let total: u64 = groups.iter().map(|g| g.len() as u64).sum();
@@ -150,10 +148,8 @@ impl SplitPlan {
     }
 }
 
-fn invalid(message: impl Into<String>) -> PdfError {
-    PdfError::InvalidPlan {
-        message: message.into(),
-    }
+fn invalid(issue: PlanIssue) -> PdfError {
+    issue.into()
 }
 
 /// Build the plan for `req` on a document with `total` pages and `outline`.
@@ -182,20 +178,16 @@ pub fn preview_split(
         }
         SplitMode::EveryN { n } => {
             if *n == 0 {
-                return Err(invalid(
-                    "Enter how many pages each file should have (1 or more).",
-                ));
+                return Err(invalid(PlanIssue::EveryNTooSmall));
             }
             chunks((1..=total).collect(), *n as usize)
         }
         SplitMode::EqualParts { parts } => {
             if *parts == 0 {
-                return Err(invalid("Enter how many files to make (1 or more)."));
+                return Err(invalid(PlanIssue::PartsTooFew));
             }
             if *parts > total {
-                return Err(invalid(format!(
-                    "This PDF has {total} pages, so it can be split into at most {total} files."
-                )));
+                return Err(invalid(PlanIssue::PartsTooMany { total }));
             }
             equal_parts(total, *parts)
         }
@@ -204,10 +196,9 @@ pub fn preview_split(
             let mut cuts: Vec<u32> = Vec::new();
             for item in &list.items {
                 if item.pages.len() != 1 {
-                    return Err(invalid(format!(
-                        "\"{}\" is a range. List single pages to cut after, for example 3, 7.",
-                        item.text
-                    )));
+                    return Err(invalid(PlanIssue::CutIsRange {
+                        text: item.text.clone(),
+                    }));
                 }
                 cuts.push(item.pages[0]);
             }
@@ -228,12 +219,10 @@ pub fn preview_split(
         SplitMode::PerPage => (1..=total).map(|p| vec![p]).collect(),
         SplitMode::Groups { groups } => {
             if groups.is_empty() || groups.iter().any(|g| g.is_empty()) {
-                return Err(invalid("Every file needs at least one page."));
+                return Err(invalid(PlanIssue::EmptyGroup));
             }
             if let Some(p) = groups.iter().flatten().find(|p| **p == 0 || **p > total) {
-                return Err(invalid(format!(
-                    "Page {p} does not exist: this PDF has {total} pages."
-                )));
+                return Err(invalid(PlanIssue::PageOutOfRange { page: *p, total }));
             }
             groups.clone()
         }
@@ -245,18 +234,15 @@ pub fn preview_split(
         SplitMode::List => {
             let lines = naming::parse_lines(&req.names);
             if lines.is_empty() {
-                return Err(invalid(
-                    "Write one line per file, for example: Chapter 1 | 1-12",
-                ));
+                return Err(invalid(PlanIssue::ListEmpty));
             }
             let mut groups = Vec::new();
             for l in &lines {
                 let Some(r) = &l.range else {
-                    return Err(invalid(format!(
-                        "Line {} has no pages. Add them after a | , for example: {} | 1-5",
-                        l.line,
-                        if l.name.is_empty() { "Name" } else { &l.name }
-                    )));
+                    return Err(invalid(PlanIssue::ListLineNoPages {
+                        line: l.line,
+                        name: l.name.clone(),
+                    }));
                 };
                 let list = parse_ranges(r, total).map_err(|range| PdfError::LineRange {
                     line: l.line,
@@ -359,9 +345,11 @@ fn bookmark_groups(
     starts.sort_by_key(|(p, _)| *p);
     if starts.is_empty() {
         return Err(invalid(if outline.is_empty() {
-            "This PDF has no bookmarks. Choose another way to split.".to_string()
+            PlanIssue::NoBookmarks
         } else {
-            format!("This PDF has no bookmarks at level {level} or above.")
+            PlanIssue::NoBookmarksAtLevel {
+                level: level as u32,
+            }
         }));
     }
     let mut groups = Vec::new();

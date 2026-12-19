@@ -1,0 +1,81 @@
+const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+export const merge = {
+	title: 'Merge',
+	lede: 'Join PDFs in the order you set, and give every page the same size when you need to.',
+	dropTitle: 'Drop PDFs to merge',
+	dropTitleAndroid: 'Choose PDFs to merge',
+	dropHint:
+		'Add two or more files. You can reorder them and pick pages afterwards. The originals are never changed.',
+	largeFiles:
+		'These files add up to more than 200 MB. Merging them may run out of memory on this device.',
+	order: 'Files, in order',
+	sortLabel: 'Sort files',
+	sorts: {
+		nameAsc: 'Name A–Z',
+		nameDesc: 'Name Z–A',
+		natural: 'Numbers in order',
+		modified: 'Oldest first'
+	},
+	moveHandle: (name: string) => `Move ${name}. Use the up and down arrow keys.`,
+	pages: 'Pages',
+	allPages: 'All',
+	turn: (name: string, deg: number) => `Turn ${name} a quarter clockwise (now ${deg}°)`,
+	moveUp: (name: string) => `Move ${name} up`,
+	moveDown: (name: string) => `Move ${name} down`,
+	remove: (name: string) => `Remove ${name}`,
+	add: 'Add PDFs',
+	addOneMore: 'Add at least one more PDF to merge.',
+	pageSize: 'Page size',
+	keepSizes: 'Keep original sizes',
+	oneSize: 'Make all pages one size',
+	size: 'Size',
+	targets: {
+		a4: 'A4 (210 × 297 mm)',
+		letter: 'Letter (8.5 × 11 in)',
+		legal: 'Legal (8.5 × 14 in)',
+		a3: 'A3 (297 × 420 mm)',
+		a5: 'A5 (148 × 210 mm)',
+		firstPage: 'Same as the first page',
+		largest: 'Same as the largest page',
+		custom: 'Custom size'
+	},
+	width: 'Width (mm)',
+	height: 'Height (mm)',
+	orientation: 'Orientation',
+	majority: 'Like most pages',
+	portrait: 'Portrait',
+	landscape: 'Landscape',
+	fit: 'Fit',
+	fitLabel: 'How pages fit',
+	fitWhole: 'Whole page visible',
+	fitFill: 'Fill, crop edges',
+	margin: 'Margin (mm)',
+	autoRotate: 'Turn pages to match',
+	autoRotateHint: 'A landscape page on a portrait sheet is turned a quarter so it fills the sheet.',
+	linksRemoved:
+		'Links, comments and form fields are removed when pages are resized: they cannot be scaled with the page.',
+	options: 'Options',
+	fileBookmarks: 'Bookmark each file',
+	fileBookmarksHint: 'Adds a bookmark with the file name where each file starts.',
+	keepBookmarks: "Keep the files' bookmarks",
+	blank: 'Blank page after odd-length files',
+	blankHint: 'For double-sided printing: every file starts on a new sheet.',
+	result: 'Result',
+	unlockFirst: 'Unlock the protected files to see the result.',
+	readingFiles: 'Reading the files…',
+	fileName: 'File name',
+	useFirstFolder: "Use the first PDF's folder",
+	chooseFolder: 'Choose a folder to save the file.',
+	run: (files: number, pages: number | null) =>
+		`Merge ${files} ${s(files, 'file', 'files')}` +
+		(pages !== null ? ` into ${pages} ${s(pages, 'page', 'pages')}` : ''),
+	running: 'Merging',
+	progress: (done: number, total: number) => `${done} of ${total} pages`,
+	merged: (name: string) => `Merged into ${name}.`,
+	defaultName: 'merged',
+	sheetLabel: 'Pages of the merged PDF',
+	sheetPage: (n: number, page: number, file: string, turned: boolean) =>
+		`Page ${n}: page ${page} of ${file}${turned ? ', turned to fit' : ''}`,
+	sheetBlank: (n: number) => `Page ${n}: blank`
+};

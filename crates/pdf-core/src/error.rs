@@ -9,6 +9,76 @@ use crate::ranges::RangeError;
 
 pub type Result<T, E = PdfError> = std::result::Result<T, E>;
 
+/// Why a plan or option set cannot be used. Serialized with a `code` so the UI can
+/// show it in the user's language; `Display` is the English text.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize)]
+#[serde(
+    tag = "code",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum PlanIssue {
+    #[error("Page {page} does not exist in this PDF.")]
+    PageMissing { page: u32 },
+    #[error("Page {page} does not exist: this PDF has {total} pages.")]
+    PageOutOfRange { page: u32, total: u32 },
+    #[error("An output needs at least one page.")]
+    EmptyOutput,
+    #[error("Every file needs at least one page.")]
+    EmptyGroup,
+    #[error("Nothing to split: the plan has no outputs.")]
+    NoOutputs,
+    #[error("No pages selected.")]
+    NoPages,
+    #[error("Enter a maximum size of at least 10 KB.")]
+    MaxSizeTooSmall,
+    #[error("The file list changed. Try again.")]
+    FileListChanged,
+    #[error("Each output needs exactly one file name.")]
+    NamesMismatch,
+    #[error("Add at least one PDF to merge.")]
+    NoFiles,
+    #[error("Rotation must be 0, 90, 180 or 270 degrees.")]
+    BadRotation,
+    #[error("Enter a page size between 1 and 5080 mm on each side.")]
+    BadPageSize,
+    #[error("The margin cannot be negative.")]
+    NegativeMargin,
+    #[error("The margin is too large for this page size: nothing would be left to print on.")]
+    MarginTooLarge,
+    #[error("Enter how many pages each file should have (1 or more).")]
+    EveryNTooSmall,
+    #[error("Enter how many files to make (1 or more).")]
+    PartsTooFew,
+    #[error("This PDF has {total} pages, so it can be split into at most {total} files.")]
+    PartsTooMany { total: u32 },
+    #[error("\"{text}\" is a range. List single pages to cut after, for example 3, 7.")]
+    CutIsRange { text: String },
+    #[error("Write one line per file, for example: Chapter 1 | 1-12")]
+    ListEmpty,
+    #[error(
+        "Line {line} has no pages. Add them after a | , for example: {} | 1-5",
+        if .name.is_empty() { "Name" } else { .name.as_str() }
+    )]
+    ListLineNoPages { line: usize, name: String },
+    #[error("This PDF has no bookmarks. Choose another way to split.")]
+    NoBookmarks,
+    #[error("This PDF has no bookmarks at level {level} or above.")]
+    NoBookmarksAtLevel { level: u32 },
+    #[error("Target resolution must be between 36 and 1200 DPI.")]
+    BadTargetDpi,
+    #[error("Only downsample above must be at least the target resolution.")]
+    BadThresholdDpi,
+    #[error("JPEG quality must be between 1 and 100.")]
+    BadQuality,
+}
+
+impl From<PlanIssue> for PdfError {
+    fn from(issue: PlanIssue) -> Self {
+        PdfError::InvalidPlan { issue }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize)]
 #[serde(
     tag = "kind",
@@ -53,8 +123,9 @@ pub enum PdfError {
         error: Box<PdfError>,
     },
 
-    #[error("{message}")]
-    InvalidPlan { message: String },
+    /// The request cannot be carried out as given (bad numbers, empty plan, …).
+    #[error("{issue}")]
+    InvalidPlan { issue: PlanIssue },
 
     #[error("The operation was cancelled.")]
     Cancelled,

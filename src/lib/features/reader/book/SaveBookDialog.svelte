@@ -5,6 +5,7 @@
 	import { dirLabel, files } from '#lib/platform/index.ts';
 	import { rememberOutputDir, rememberedOutputDir } from '#lib/session.svelte.ts';
 	import { Button, Dialog, Select, TextField, toasts } from '#lib/ui/index.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { bookFileName, planNotes } from './save.ts';
 
 	interface Props {
@@ -43,7 +44,7 @@
 		})();
 	});
 
-	const nameError = $derived(name.trim() ? null : 'Enter a file name.');
+	const nameError = $derived(name.trim() ? null : t().reader.enterName);
 	const canSave = $derived(!!plan && !plan.already && !!outputDir && !nameError && !saving);
 
 	async function chooseDir() {
@@ -71,15 +72,15 @@
 			});
 			open = false;
 			if (w.skipped) {
-				toasts.push('info', `“${w.name}” already exists, so nothing was saved.`);
+				toasts.push('info', t().common.existsNothingSaved(w.name));
 			} else {
 				const saved = w.file;
 				toasts.push(
 					'success',
-					`Saved “${w.name}”.`,
+					t().common.saved(w.name),
 					saved && gw.canReveal
 						? {
-								label: 'Show in folder',
+								label: t().common.showInFolder,
 								run: () => void gw.reveal(saved).catch((e) => toasts.push('error', errorMessage(e)))
 							}
 						: undefined
@@ -93,12 +94,12 @@
 	}
 </script>
 
-<Dialog bind:open title="Save as book view">
+<Dialog bind:open title={t().reader.saveBookTitle}>
 	<div class="content">
 		{#if planError}
 			<p class="error" role="alert">{planError}</p>
 		{:else if !plan}
-			<p class="muted">Checking the file…</p>
+			<p class="muted">{t().reader.checking}</p>
 		{:else}
 			<ul class="notes">
 				{#each planNotes(plan) as note (note)}
@@ -106,23 +107,29 @@
 				{/each}
 			</ul>
 			{#if !plan.already}
-				<TextField id="book-name" label="File name" mono bind:value={name} error={nameError} />
+				<TextField
+					id="book-name"
+					label={t().reader.fileName}
+					mono
+					bind:value={name}
+					error={nameError}
+				/>
 				<div class="folder">
 					<div>
-						<p class="label">Folder</p>
+						<p class="label">{t().common.folder}</p>
 						<p class="meta mono">{dirLabel(outputDir)}</p>
 					</div>
-					<Button size="sm" onclick={chooseDir} disabled={saving}>Change folder</Button>
+					<Button size="sm" onclick={chooseDir} disabled={saving}>{t().common.changeFolder}</Button>
 				</div>
 				{#if gw.kind !== 'android'}
 					<Select
 						id="book-conflict"
-						label="If a file with the same name exists"
+						label={t().common.conflictLabel}
 						bind:value={conflict}
 						options={[
-							{ value: 'rename', label: 'Keep both (add a number)' },
-							{ value: 'overwrite', label: 'Replace it' },
-							{ value: 'skip', label: 'Skip saving' }
+							{ value: 'rename', label: t().common.conflictRename },
+							{ value: 'overwrite', label: t().common.conflictOverwrite },
+							{ value: 'skip', label: t().common.conflictSkip }
 						]}
 					/>
 				{/if}
@@ -131,11 +138,11 @@
 	</div>
 	{#snippet actions()}
 		<Button variant="ghost" onclick={() => (open = false)}>
-			{plan?.already ? 'Close' : 'Cancel'}
+			{plan?.already ? t().common.close : t().common.cancel}
 		</Button>
 		{#if !plan?.already}
 			<Button variant="primary" onclick={save} disabled={!canSave}>
-				{saving ? 'Saving…' : 'Save copy'}
+				{saving ? t().reader.saving : t().reader.saveCopy}
 			</Button>
 		{/if}
 	{/snippet}

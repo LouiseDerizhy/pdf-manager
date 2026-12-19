@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
 
-use crate::error::AppError;
+use crate::error::{AppError, IoCode};
 
 const FILE: &str = "prefs.json";
 /// Keys the frontend may write; anything else is refused.
@@ -15,7 +15,7 @@ const KEYS: [&str; 3] = ["recent", "outputDirs", "reader"];
 const MAX_VALUE_BYTES: usize = 512 * 1024;
 
 fn err(e: impl std::fmt::Display) -> AppError {
-    AppError::io_msg("use the settings file", e)
+    AppError::io_msg(IoCode::Settings, e)
 }
 
 #[tauri::command]
@@ -27,14 +27,16 @@ pub fn prefs_get<R: Runtime>(app: AppHandle<R>) -> Result<Map<String, Value>, Ap
 #[tauri::command]
 pub fn prefs_set<R: Runtime>(app: AppHandle<R>, key: String, value: Value) -> Result<(), AppError> {
     if !KEYS.contains(&key.as_str()) {
-        return Err(AppError::Io {
-            message: format!("Unknown setting \"{key}\"."),
-        });
+        return Err(AppError::plain(
+            IoCode::UnknownSetting,
+            format!("Unknown setting \"{key}\"."),
+        ));
     }
     if value.to_string().len() > MAX_VALUE_BYTES {
-        return Err(AppError::Io {
-            message: "This setting is too large to save.".into(),
-        });
+        return Err(AppError::plain(
+            IoCode::SettingTooLarge,
+            "This setting is too large to save.",
+        ));
     }
     let store = app.store(FILE).map_err(err)?;
     store.set(key, value);

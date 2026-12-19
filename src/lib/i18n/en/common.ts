@@ -1,0 +1,66 @@
+// Shared words and the app frame (navigation, theme, settings).
+const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+export const common = {
+	appName: 'PDF Manager',
+	home: 'PDF Manager home',
+	mainNav: 'Main',
+	nav: {
+		split: 'Split',
+		merge: 'Merge',
+		compress: 'Compress',
+		read: 'Read',
+		settings: 'Settings'
+	},
+	toLight: 'Switch to light theme',
+	toDark: 'Switch to dark theme',
+	close: 'Close',
+	dismiss: 'Dismiss',
+	cancel: 'Cancel',
+	unlock: 'Unlock',
+	password: 'Password',
+	passwordProtected: 'password-protected',
+	reading: 'Reading…',
+	done: 'Done',
+	choosePdf: 'Choose PDF',
+	choosePdfs: 'Choose PDFs',
+	chooseAnother: 'Choose another',
+	pages: (n: number) => `${n} ${s(n, 'page', 'pages')}`,
+	files: (n: number) => `${n} ${s(n, 'file', 'files')}`,
+	ctrlEnter: 'Ctrl + Enter',
+	// Saving
+	save: 'Save',
+	folder: 'Folder',
+	notChosen: 'Not chosen',
+	browserDownloads: 'Browser downloads',
+	changeFolder: 'Change folder',
+	chooseFolderFirst: 'Choose a folder to save the files.',
+	conflictLabel: 'If a file with the same name exists',
+	conflictRename: 'Keep both (add a number)',
+	conflictOverwrite: 'Replace it',
+	conflictSkipFile: 'Skip this file',
+	conflictSkip: 'Skip saving',
+	openFolder: 'Open folder',
+	showInFolder: 'Show in folder',
+	openInReader: 'Open in Reader',
+	skippedExists: 'skipped, already exists',
+	existsNothingSaved: (name: string) => `“${name}” already exists, so nothing was saved.`,
+	saved: (name: string) => `Saved “${name}”.`,
+	copied: 'File names copied.',
+	copyFailed: 'Could not copy to the clipboard.',
+	settings: {
+		title: 'Settings',
+		lede: 'Preferences are stored on this device only.',
+		appearance: 'Appearance',
+		theme: 'Theme',
+		themeHint: "System follows your computer's light or dark setting.",
+		system: 'System',
+		light: 'Light',
+		dark: 'Dark',
+		language: 'Language',
+		languageHint: 'System uses the language of your computer when it is English or Indonesian.',
+		privacy: 'Privacy',
+		privacyText:
+			'PDF Manager works fully offline. It makes no network requests and sends no usage data.'
+	}
+};

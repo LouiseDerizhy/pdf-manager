@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { X } from '@lucide/svelte';
+	import { t } from '#lib/i18n/index.svelte.ts';
 
 	interface Props {
 		open: boolean;
@@ -35,7 +36,7 @@
 	<div class="inner">
 		<header>
 			<h2 id="dialog-title">{title}</h2>
-			<button type="button" class="x" aria-label="Close" onclick={() => (open = false)}>
+			<button type="button" class="x" aria-label={t().common.close} onclick={() => (open = false)}>
 				<X size={18} />
 			</button>
 		</header>

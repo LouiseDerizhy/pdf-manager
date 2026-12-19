@@ -1,29 +1,21 @@
 // Pure helpers for the Splitter UI. No PDF logic: plans come from pdf-core (preview_split).
+import { i18n } from '#lib/i18n/index.svelte.ts';
 import type { PlannedOutput, SplitMode, SplitModeName } from '#lib/ipc/types.ts';
 
 /** Modes offered in the UI. `maxSize` is planned in two steps (size_groups, then groups). */
 export type UiMode = Exclude<SplitModeName, 'groups'> | 'maxSize';
 
-export interface ModeDef {
-	value: UiMode;
-	label: string;
-	hint: string;
-}
-
-export const MODES: ModeDef[] = [
-	{ value: 'ranges', label: 'Ranges', hint: 'One file per range.' },
-	{ value: 'extract', label: 'Extract', hint: 'All chosen pages in one file.' },
-	{ value: 'everyN', label: 'Every N pages', hint: 'Files of the same length.' },
-	{ value: 'equalParts', label: 'Equal parts', hint: 'A set number of files.' },
-	{ value: 'cutAfter', label: 'Cut after', hint: 'Cut after the pages you list.' },
-	{ value: 'perPage', label: 'Each page', hint: 'One file per page.' },
-	{ value: 'bookmarks', label: 'Bookmarks', hint: 'One file per chapter.' },
-	{
-		value: 'maxSize',
-		label: 'Max size',
-		hint: 'Files no larger than a size you choose, for email or upload limits.'
-	},
-	{ value: 'list', label: 'Name list', hint: 'Each line: name | pages.' }
+/** Modes in the order the UI offers them (labels and hints: i18n `split.modes`). */
+export const MODES: UiMode[] = [
+	'ranges',
+	'extract',
+	'everyN',
+	'equalParts',
+	'cutAfter',
+	'perPage',
+	'bookmarks',
+	'maxSize',
+	'list'
 ];
 
 /** Everything the user can type for any mode; kept when switching modes. */
@@ -54,10 +46,12 @@ export function megabytes(mb: unknown): number {
 	return Number.isFinite(n) && n > 0 ? Math.round(n * 1024 * 1024) : 0;
 }
 
-/** "1.5 MB", "320 KB" */
+/** "1.5 MB", "320 KB" (decimal separator of the UI language). */
 export function formatBytes(bytes: number): string {
-	if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`;
-	return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+	const fmt = (n: number, digits: number) =>
+		new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: digits }).format(n);
+	if (bytes >= 1024 * 1024) return `${fmt(bytes / 1024 / 1024, 1)} MB`;
+	return `${fmt(Math.max(1, Math.round(bytes / 1024)), 0)} KB`;
 }
 
 /** `sized` holds the groups from size_groups, for the maxSize mode. */

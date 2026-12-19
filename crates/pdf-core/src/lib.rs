@@ -21,7 +21,7 @@ pub use compress::{
     CompressAnalysis, CompressOptions, CompressReport, ImageOptions, Preset, Removed,
     SkippedImages, StripOptions, analyze, compress,
 };
-pub use error::{PdfError, Result};
+pub use error::{PdfError, PlanIssue, Result};
 pub use inspect::{OutlineEntry, PageInfo, PdfInfo, inspect, load_document};
 pub use merge::{
     MergeFileSpec, MergePlan, MergeRequest, MergeWarning, Orientation, PageSizeMode, Placement,

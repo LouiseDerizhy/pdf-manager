@@ -1,0 +1,81 @@
+import type { Messages } from '../en.ts';
+
+export const merge: Messages['merge'] = {
+	title: 'Gabung',
+	lede: 'Gabungkan PDF sesuai urutan pilihan Anda, dan samakan ukuran semua halaman bila perlu.',
+	dropTitle: 'Letakkan PDF untuk digabung',
+	dropTitleAndroid: 'Pilih PDF untuk digabung',
+	dropHint:
+		'Tambahkan dua file atau lebih. Urutan dan halaman bisa diatur sesudahnya. File asli tidak pernah diubah.',
+	largeFiles:
+		'Total file ini lebih dari 200 MB. Menggabungkannya bisa kehabisan memori di perangkat ini.',
+	order: 'File, sesuai urutan',
+	sortLabel: 'Urutkan file',
+	sorts: {
+		nameAsc: 'Nama A–Z',
+		nameDesc: 'Nama Z–A',
+		natural: 'Angka berurutan',
+		modified: 'Terlama dulu'
+	},
+	moveHandle: (name: string) => `Pindahkan ${name}. Pakai tombol panah atas dan bawah.`,
+	pages: 'Halaman',
+	allPages: 'Semua',
+	turn: (name: string, deg: number) =>
+		`Putar ${name} seperempat searah jarum jam (sekarang ${deg}°)`,
+	moveUp: (name: string) => `Naikkan ${name}`,
+	moveDown: (name: string) => `Turunkan ${name}`,
+	remove: (name: string) => `Hapus ${name}`,
+	add: 'Tambah PDF',
+	addOneMore: 'Tambahkan minimal satu PDF lagi untuk digabung.',
+	pageSize: 'Ukuran halaman',
+	keepSizes: 'Pertahankan ukuran asli',
+	oneSize: 'Samakan ukuran semua halaman',
+	size: 'Ukuran',
+	targets: {
+		a4: 'A4 (210 × 297 mm)',
+		letter: 'Letter (8,5 × 11 in)',
+		legal: 'Legal (8,5 × 14 in)',
+		a3: 'A3 (297 × 420 mm)',
+		a5: 'A5 (148 × 210 mm)',
+		firstPage: 'Sama dengan halaman pertama',
+		largest: 'Sama dengan halaman terbesar',
+		custom: 'Ukuran khusus'
+	},
+	width: 'Lebar (mm)',
+	height: 'Tinggi (mm)',
+	orientation: 'Orientasi',
+	majority: 'Seperti kebanyakan halaman',
+	portrait: 'Potret',
+	landscape: 'Lanskap',
+	fit: 'Penyesuaian',
+	fitLabel: 'Cara halaman disesuaikan',
+	fitWhole: 'Seluruh halaman terlihat',
+	fitFill: 'Penuhi, potong tepi',
+	margin: 'Margin (mm)',
+	autoRotate: 'Putar halaman agar cocok',
+	autoRotateHint: 'Halaman lanskap di lembar potret diputar seperempat agar memenuhi lembar.',
+	linksRemoved:
+		'Tautan, komentar dan isian formulir dihapus saat ukuran halaman diubah: semuanya tidak bisa diskalakan bersama halaman.',
+	options: 'Opsi',
+	fileBookmarks: 'Bookmark untuk tiap file',
+	fileBookmarksHint: 'Menambah bookmark bernama file di awal tiap file.',
+	keepBookmarks: 'Pertahankan bookmark file',
+	blank: 'Halaman kosong setelah file berhalaman ganjil',
+	blankHint: 'Untuk cetak bolak-balik: setiap file dimulai di lembar baru.',
+	result: 'Hasil',
+	unlockFirst: 'Buka kunci file yang dilindungi untuk melihat hasilnya.',
+	readingFiles: 'Membaca file…',
+	fileName: 'Nama file',
+	useFirstFolder: 'Pakai folder PDF pertama',
+	chooseFolder: 'Pilih folder untuk menyimpan file.',
+	run: (files: number, pages: number | null) =>
+		`Gabung ${files} file` + (pages !== null ? ` menjadi ${pages} halaman` : ''),
+	running: 'Menggabung',
+	progress: (done: number, total: number) => `${done} dari ${total} halaman`,
+	merged: (name: string) => `Digabung menjadi ${name}.`,
+	defaultName: 'gabungan',
+	sheetLabel: 'Halaman PDF gabungan',
+	sheetPage: (n: number, page: number, file: string, turned: boolean) =>
+		`Halaman ${n}: halaman ${page} dari ${file}${turned ? ', diputar agar pas' : ''}`,
+	sheetBlank: (n: number) => `Halaman ${n}: kosong`
+};

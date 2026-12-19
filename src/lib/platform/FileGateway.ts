@@ -1,3 +1,4 @@
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { DirRef, FileRef, PickedFile } from '#lib/ipc/types.ts';
 
 export type PlatformKind = 'desktop' | 'android' | 'browser';
@@ -42,11 +43,11 @@ export interface RangeSource {
 
 /** Human label for where a folder is, e.g. the last path segment. */
 export function dirLabel(dir: DirRef | null): string {
-	if (!dir) return 'Not chosen';
+	if (!dir) return t().common.notChosen;
 	if (dir.kind === 'path') return dir.path;
 	if (dir.kind === 'uri') {
 		const raw = decodeURIComponent(dir.uri);
 		return raw.split(/[/:]/).filter(Boolean).pop() ?? raw;
 	}
-	return 'Browser downloads';
+	return t().common.browserDownloads;
 }

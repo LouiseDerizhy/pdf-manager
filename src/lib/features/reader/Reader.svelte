@@ -19,6 +19,7 @@
 	import { errorMessage } from '#lib/ipc/errors.ts';
 	import type { PickedFile } from '#lib/ipc/types.ts';
 	import { closePdf, fileKey, openPdf, pinPdf } from '#lib/pdf/loader.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { files } from '#lib/platform/index.ts';
 	import { prefs, type RecentFile, type ScrollKind, type SpreadKind } from '#lib/prefs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -36,6 +37,7 @@
 		ZOOM_PRESETS,
 		modeOf,
 		zoomLabel,
+		zoomPresetLabel,
 		type ViewMode
 	} from './state.ts';
 
@@ -169,7 +171,7 @@
 			const err = e as { name?: string; code?: number };
 			if (err?.name === 'PasswordException') {
 				// PasswordResponses: 1 = needed, 2 = incorrect.
-				if (needsPassword && err.code === 2) passwordError = 'That password is not correct.';
+				if (needsPassword && err.code === 2) passwordError = t().reader.wrongPassword;
 				needsPassword = true;
 			} else {
 				const missing = !(err?.name && /PDF|Exception/.test(err.name));
@@ -177,8 +179,8 @@
 					file,
 					missing,
 					message: missing
-						? `“${file.name}” can't be opened. It may have been moved, renamed or deleted. ${errorMessage(e)}`
-						: `“${file.name}” is not a readable PDF. The file may be damaged or incomplete.`
+						? t().reader.missing(file.name, errorMessage(e))
+						: t().reader.unreadable(file.name)
 				};
 				current = null;
 			}
@@ -359,7 +361,10 @@
 	}
 
 	const zoomOptions = $derived.by(() => {
-		const list = ZOOM_PRESETS.map((z) => ({ value: z.value, label: z.label }));
+		const list: { value: string; label: string }[] = ZOOM_PRESETS.map((z) => ({
+			value: z,
+			label: zoomPresetLabel(z)
+		}));
 		if (!list.some((z) => z.value === scaleValue)) {
 			list.push({ value: scaleValue, label: zoomLabel(scale) });
 		}
@@ -484,21 +489,22 @@
 	const progress = $derived(pageCount > 1 ? (page - 1) / (pageCount - 1) : 1);
 	const findStatus = $derived.by(() => {
 		if (!found || !query) return '';
-		if (found.state === 'pending' && !found.total) return 'Searching…';
-		if (found.state === 'notFound' || !found.total) return 'No matches';
-		const pos = `${found.current} of ${found.total}`;
-		return found.state === 'wrapped' ? `${pos}, wrapped around` : pos;
+		const m = t().reader;
+		if (found.state === 'pending' && !found.total) return m.searching;
+		if (found.state === 'notFound' || !found.total) return m.noMatches;
+		const pos = m.matchOf(found.current, found.total);
+		return found.state === 'wrapped' ? m.wrapped(pos) : pos;
 	});
 </script>
 
 <svelte:window {onkeydown} />
 
 {#if doc && current}
-	<section class="reader" class:night={rp.night} aria-label="Reader: {current.name}">
+	<section class="reader" class:night={rp.night} aria-label={t().reader.region(current.name)}>
 		<header class="bar">
 			<div class="group">
 				<IconButton
-					label={sidebarShown ? 'Hide sidebar' : 'Show sidebar'}
+					label={sidebarShown ? t().reader.hideSidebar : t().reader.showSidebar}
 					pressed={sidebarShown}
 					onclick={toggleSidebar}
 				>
@@ -508,11 +514,11 @@
 			</div>
 
 			<div class="group pager">
-				<IconButton label="Previous page" disabled={page <= 1} onclick={() => step(-1)}>
+				<IconButton label={t().reader.prevPage} disabled={page <= 1} onclick={() => step(-1)}>
 					<ChevronLeft />
 				</IconButton>
 				<label class="pagebox">
-					<span class="sr">Page (Ctrl+G)</span>
+					<span class="sr">{t().reader.pageBox}</span>
 					<input
 						bind:this={pageInput}
 						bind:value={pageText}
@@ -529,7 +535,11 @@
 					/>
 					<span class="of">/ {pageCount}</span>
 				</label>
-				<IconButton label="Next page" disabled={page >= pageCount} onclick={() => step(1)}>
+				<IconButton
+					label={t().reader.nextPage}
+					disabled={page >= pageCount}
+					onclick={() => step(1)}
+				>
 					<ChevronRight />
 				</IconButton>
 			</div>
@@ -537,50 +547,55 @@
 			<div class="group tools">
 				{#if book}
 					<!-- Book view fits the page to the window; zoom belongs to the other layouts. -->
-					<IconButton label="Save as book view…" onclick={() => (saveBookOpen = true)}>
+					<IconButton label={t().reader.saveBook} onclick={() => (saveBookOpen = true)}>
 						<BookDown />
 					</IconButton>
 				{:else}
-					<IconButton label="Zoom out (Ctrl+−)" onclick={() => zoomBy(-1)}><ZoomOut /></IconButton>
-					<select class="pick zoom" aria-label="Zoom" value={scaleValue} onchange={onZoomField}>
+					<IconButton label={t().reader.zoomOut} onclick={() => zoomBy(-1)}><ZoomOut /></IconButton>
+					<select
+						class="pick zoom"
+						aria-label={t().reader.zoom}
+						value={scaleValue}
+						onchange={onZoomField}
+					>
 						{#each zoomOptions as z (z.value)}
 							<option value={z.value}>{z.label}</option>
 						{/each}
 					</select>
-					<IconButton label="Zoom in (Ctrl+=)" onclick={() => zoomBy(1)}><ZoomIn /></IconButton>
+					<IconButton label={t().reader.zoomIn} onclick={() => zoomBy(1)}><ZoomIn /></IconButton>
 				{/if}
 				<span class="sep" aria-hidden="true"></span>
 				<select
 					class="pick mode"
-					aria-label="Page layout"
+					aria-label={t().reader.layout}
 					value={viewMode}
 					onchange={(e) => setMode((e.currentTarget as HTMLSelectElement).value as ViewMode)}
 				>
-					{#each LAYOUT_OPTIONS as m (m.value)}
-						<option value={m.value}>{m.label}</option>
+					{#each LAYOUT_OPTIONS as m (m)}
+						<option value={m}>{t().reader.layouts[m]}</option>
 					{/each}
 				</select>
 				<IconButton
-					label="Night pages"
+					label={t().reader.night}
 					pressed={rp.night}
 					onclick={() => prefs.setReader({ night: !rp.night })}
 				>
 					<Moon />
 				</IconButton>
 				<IconButton
-					label={book ? 'Find in document (leaves book view)' : 'Find in document (Ctrl+F)'}
+					label={book ? t().reader.findFromBook : t().reader.find}
 					pressed={findOpen}
 					onclick={() => (book ? findFromBook() : findOpen ? closeFind() : openFind())}
 				>
 					<Search />
 				</IconButton>
-				<IconButton label="Open another PDF" onclick={pick}><FolderOpen /></IconButton>
-				<IconButton label="Close document" onclick={closeDoc}><X /></IconButton>
+				<IconButton label={t().reader.openAnother} onclick={pick}><FolderOpen /></IconButton>
+				<IconButton label={t().reader.closeDoc} onclick={closeDoc}><X /></IconButton>
 			</div>
 			<div
 				class="progress"
 				role="progressbar"
-				aria-label="Position in document"
+				aria-label={t().reader.position}
 				aria-valuemin={1}
 				aria-valuemax={pageCount}
 				aria-valuenow={page}
@@ -592,12 +607,12 @@
 			<div class="find" role="search">
 				<label class="findbox">
 					<Search size={16} aria-hidden="true" />
-					<span class="sr">Find in document</span>
+					<span class="sr">{t().reader.findPlaceholder}</span>
 					<input
 						bind:this={findInput}
 						bind:value={query}
 						type="search"
-						placeholder="Find in document"
+						placeholder={t().reader.findPlaceholder}
 						spellcheck="false"
 						oninput={() => (query ? viewer?.find(query, {}) : viewer?.clearFind())}
 						onkeydown={(e) => {
@@ -608,24 +623,24 @@
 						}}
 					/>
 				</label>
-				<span class="status" aria-live="polite" class:none={findStatus === 'No matches'}>
+				<span class="status" aria-live="polite" class:none={findStatus === t().reader.noMatches}>
 					{findStatus}
 				</span>
 				<IconButton
-					label="Previous match (Shift+Enter)"
+					label={t().reader.prevMatch}
 					disabled={!found?.total}
 					onclick={() => findNext(true)}
 				>
 					<ChevronUp />
 				</IconButton>
 				<IconButton
-					label="Next match (Enter)"
+					label={t().reader.nextMatch}
 					disabled={!found?.total}
 					onclick={() => findNext(false)}
 				>
 					<ChevronDown />
 				</IconButton>
-				<IconButton label="Close search (Esc)" onclick={closeFind}><X /></IconButton>
+				<IconButton label={t().reader.closeFind} onclick={closeFind}><X /></IconButton>
 			</div>
 		{/if}
 
@@ -644,7 +659,10 @@
 					/>
 				</div>
 				{#if narrow}
-					<button class="scrim" aria-label="Close sidebar" onclick={() => (overlayOpen = false)}
+					<button
+						class="scrim"
+						aria-label={t().reader.closeSidebar}
+						onclick={() => (overlayOpen = false)}
 					></button>
 				{/if}
 			{/if}
@@ -674,7 +692,7 @@
 						bind:this={container}
 						tabindex="-1"
 						role="document"
-						aria-label="Pages"
+						aria-label={t().reader.pagesRegion}
 					>
 						<div class="pdfViewer" bind:this={viewerEl}></div>
 					</div>
@@ -685,10 +703,7 @@
 	<SaveBookDialog bind:open={saveBookOpen} file={current} password={password || null} />
 {:else}
 	<section class="start">
-		<PageHeader
-			title="Read"
-			lede="Open a PDF to read, search, and jump between pages. It reopens where you left off."
-		/>
+		<PageHeader title={t().reader.title} lede={t().reader.lede} />
 
 		{#if needsPassword && current}
 			<form
@@ -698,19 +713,19 @@
 					void load();
 				}}
 			>
-				<p class="lock-title">“{current.name}” is protected with a password.</p>
+				<p class="lock-title">{t().reader.locked(current.name)}</p>
 				<TextField
 					id="reader-password"
-					label="Password"
+					label={t().common.password}
 					type="password"
 					bind:value={password}
 					error={passwordError ?? undefined}
 					autocomplete="off"
 				/>
 				<div class="row">
-					<Button type="submit" disabled={!password || loading}>Unlock</Button>
+					<Button type="submit" disabled={!password || loading}>{t().common.unlock}</Button>
 					<Button variant="ghost" onclick={() => ((current = null), (needsPassword = false))}>
-						Cancel
+						{t().common.cancel}
 					</Button>
 				</div>
 			</form>
@@ -728,17 +743,17 @@
 									failure = null;
 								}}
 							>
-								Remove from recent
+								{t().reader.removeFromRecent}
 							</Button>
 						{/if}
-						<Button variant="ghost" onclick={() => (failure = null)}>Dismiss</Button>
+						<Button variant="ghost" onclick={() => (failure = null)}>{t().common.dismiss}</Button>
 					</div>
 				</div>
 			{/if}
 			<Dropzone
-				title={loading ? 'Opening…' : 'Drop a PDF to read'}
-				hint="Files open locally. Nothing is uploaded."
-				action="Open PDF"
+				title={loading ? t().reader.opening : t().reader.dropTitle}
+				hint={t().reader.dropHint}
+				action={t().reader.openPdf}
 				active={dragging}
 				onpick={pick}
 				ondropfiles={(fs) => {

@@ -11,7 +11,7 @@ use std::collections::{HashSet, VecDeque};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use serde::Serialize;
 
-use crate::error::{PdfError, Result, guard};
+use crate::error::{PdfError, PlanIssue, Result, guard};
 use crate::inspect::load_document;
 use crate::progress::{Progress, ProgressSink};
 
@@ -41,9 +41,7 @@ pub fn size_groups(
     sink: &dyn ProgressSink,
 ) -> Result<SizeGroups> {
     if max_bytes < MIN_MAX_BYTES {
-        return Err(PdfError::InvalidPlan {
-            message: "Enter a maximum size of at least 10 KB.".into(),
-        });
+        return Err(PlanIssue::MaxSizeTooSmall.into());
     }
     let doc = load_document(input, password)?;
     guard(|| plan(&doc, max_bytes, sink))

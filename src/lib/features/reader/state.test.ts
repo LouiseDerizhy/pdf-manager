@@ -8,13 +8,7 @@ describe('reader state', () => {
 
 	it('book view wins over the remembered scroll + spread', () => {
 		for (const m of VIEW_MODES) expect(modeOf(m.scroll, m.spread, true)).toBe('book');
-		expect(LAYOUT_OPTIONS.map((o) => o.value)).toEqual([
-			'continuous',
-			'single',
-			'spread',
-			'cover',
-			'book'
-		]);
+		expect(LAYOUT_OPTIONS).toEqual(['continuous', 'single', 'spread', 'cover', 'book']);
 	});
 
 	it('describes the reading position', () => {

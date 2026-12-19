@@ -2,6 +2,7 @@
 	import { X } from '@lucide/svelte';
 	import type { FileRef } from '#lib/ipc/types.ts';
 	import type { RecentFile } from '#lib/prefs.svelte.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { IconButton } from '#lib/ui/index.ts';
 	import { openedLabel, readingPosition } from './state.ts';
 
@@ -19,7 +20,7 @@
 
 {#if items.length}
 	<section class="recent" aria-labelledby="recent-h">
-		<h2 id="recent-h">Recent</h2>
+		<h2 id="recent-h">{t().reader.recent}</h2>
 		<ul>
 			{#each items as r (JSON.stringify(r.file))}
 				<li>
@@ -35,7 +36,7 @@
 							style:--p={r.pageCount > 1 ? (r.page - 1) / (r.pageCount - 1) : 1}
 						></span>
 					</button>
-					<IconButton label="Remove {r.name} from recent" onclick={() => onforget(r.file)}>
+					<IconButton label={t().reader.removeRecent(r.name)} onclick={() => onforget(r.file)}>
 						<X />
 					</IconButton>
 				</li>

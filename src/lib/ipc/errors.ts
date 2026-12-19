@@ -1,68 +1,122 @@
+// Human-readable texts for errors and warnings returned by the Rust commands, in the
+// current UI language. Rust sends structured data (kind / code + fields); the words live
+// in src/lib/i18n.
+import { t } from '#lib/i18n/index.svelte.ts';
 import type {
 	AppError,
+	IoError,
 	MergeWarning,
 	NamingWarning,
+	PlanIssue,
 	PlanWarning,
 	RangeErrorKind
 } from './types.ts';
 
 export function rangeMessage(e: RangeErrorKind, token: string): string {
+	const r = t().errors.range;
 	switch (e.kind) {
 		case 'empty':
-			return 'Enter at least one page or range, for example 1-3, 5.';
+			return r.empty;
 		case 'pageZero':
-			return 'Page 0 does not exist. Pages start at 1.';
+			return r.pageZero;
 		case 'outOfBounds':
-			return `Page ${e.page} is past the end: this PDF has ${e.total} pages.`;
+			return r.outOfBounds(e.page, e.total);
 		case 'endOffsetTooLarge':
-			return `"end-${e.offset}" is before page 1: this PDF has ${e.total} pages.`;
+			return r.endOffsetTooLarge(e.offset, e.total);
 		case 'unknownToken':
-			return `"${token}" is not a page or range. Use numbers like 1-3, 5, 8-end, odd or even.`;
+			return r.unknownToken(token);
 		case 'missingBound':
-			return `"${token}" is incomplete. A range needs a page on at least one side of the dash.`;
+			return r.missingBound(token);
 		case 'noMatchingPages':
-			return `"${token}" selects no pages in this PDF.`;
+			return r.noMatchingPages(token);
 	}
 }
 
+export function planIssueMessage(i: PlanIssue): string {
+	const p = t().errors.plan;
+	switch (i.code) {
+		case 'pageMissing':
+			return p.pageMissing(i.page);
+		case 'pageOutOfRange':
+			return p.pageOutOfRange(i.page, i.total);
+		case 'partsTooMany':
+			return p.partsTooMany(i.total);
+		case 'cutIsRange':
+			return p.cutIsRange(i.text);
+		case 'listLineNoPages':
+			return p.listLineNoPages(i.line, i.name);
+		case 'noBookmarksAtLevel':
+			return p.noBookmarksAtLevel(i.level);
+		default:
+			return p[i.code];
+	}
+}
+
+function ioMessage(e: IoError): string {
+	const io = t().errors.io;
+	switch (e.code) {
+		case 'unknownSetting':
+		case 'settingTooLarge':
+		case 'revealUnsupported':
+		case 'uriUnsupported':
+		case 'notOpen':
+		case 'badRange':
+			return io[e.code];
+	}
+	const action = io[e.code] ?? e.message;
+	const why =
+		e.reason === 'other'
+			? (e.detail ?? '')
+			: io[e.reason as 'notFound' | 'permissionDenied' | 'diskFull'];
+	const where = e.path ? ` “${e.path}”` : '';
+	return why ? `${action}${where}: ${why}` : `${action}${where}.`;
+}
+
+type PdfAppError = Exclude<AppError, IoError | { message: string }>;
+
 /** Human-readable text for any error a command can return. */
 export function errorMessage(err: unknown): string {
+	const m = t().errors;
 	if (typeof err === 'string') return err;
-	if (!err || typeof err !== 'object') return 'Something unexpected happened.';
-	const e = err as AppError;
-	if ('message' in e && !('kind' in e)) return e.message;
-	if (!('kind' in e)) return 'Something unexpected happened.';
+	if (err instanceof Error) return err.message || m.unexpected;
+	if (!err || typeof err !== 'object') return m.unexpected;
+	const any = err as AppError;
+	if ('code' in any && 'reason' in any) return ioMessage(any);
+	if (!('kind' in any)) return 'message' in any ? any.message : m.unexpected;
+	const e = any as PdfAppError;
 	switch (e.kind) {
 		case 'emptyFile':
-			return 'The file is empty.';
+			return m.emptyFile;
 		case 'notAPdf':
-			return 'This file is not a PDF.';
+			return m.notAPdf;
 		case 'corrupt':
-			return `This PDF is damaged and could not be read (${e.detail}).`;
+			return m.corrupt(e.detail);
 		case 'noPages':
-			return 'This PDF has no pages.';
+			return m.noPages;
 		case 'passwordRequired':
-			return 'This PDF is password-protected. Enter its password to open it.';
+			return m.passwordRequired;
 		case 'wrongPassword':
-			return 'The password is incorrect.';
+			return m.wrongPassword;
 		case 'unsupportedEncryption':
-			return `This PDF uses an encryption method that is not supported (${e.detail}).`;
+			return m.unsupportedEncryption(e.detail);
 		case 'range':
 			return rangeMessage(e.error, e.token);
 		case 'lineRange':
-			return `Line ${e.line}: ${rangeMessage(e.range.error, e.range.token)}`;
+			return m.line(e.line, rangeMessage(e.range.error, e.range.token));
 		case 'invalidPlan':
-			return e.message;
+			return planIssueMessage(e.issue);
 		case 'inFile':
-			return `${e.name}: ${errorMessage(e.error)}`;
+			return m.inFile(e.name, errorMessage(e.error));
 		case 'cancelled':
-			return 'Cancelled.';
+			return m.cancelled;
 		case 'read':
-			return `Could not read the file (${e.detail}).`;
+			return m.read(e.detail);
 		case 'write':
-			return `Could not write the PDF (${e.detail}).`;
+			return m.write(e.detail);
 		case 'internal':
-			return `Unexpected internal error: ${e.detail}`;
+			return m.internal(e.detail);
+		default:
+			return m.unexpected;
 	}
 }
 
@@ -72,41 +126,42 @@ export function isKind(err: unknown, kind: string): boolean {
 	);
 }
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
 export function namingWarningMessage(w: NamingWarning): string {
+	const n = t().errors.naming;
 	switch (w.kind) {
 		case 'defaultNamesUsed':
-			return `${w.count} ${plural(w.count, 'file uses', 'files use')} the default name.`;
+			return n.defaultNamesUsed(w.count);
 		case 'unusedLines':
-			return `${w.lines.length} ${plural(w.lines.length, 'line is', 'lines are')} not used: there are more names than files.`;
+			return n.unusedLines(w.lines.length);
 		case 'duplicatesRenamed':
-			return `${w.count} duplicate ${plural(w.count, 'name', 'names')} got a number added.`;
+			return n.duplicatesRenamed(w.count);
 		case 'unknownPlaceholder':
-			return `{${w.placeholder}} is not a known placeholder and was kept as text.`;
+			return n.unknownPlaceholder(w.placeholder);
 		case 'emptyName':
-			return `Line ${w.line} has no usable name, so the default name is used.`;
+			return n.emptyName(w.line);
 		case 'sanitized':
-			return `${w.count} ${plural(w.count, 'name was', 'names were')} changed to be a valid file name.`;
+			return n.sanitized(w.count);
 	}
 }
 
 export function planWarningMessage(w: PlanWarning): string {
+	const m = t().errors.warning;
 	switch (w.source) {
 		case 'range':
-			return `"${w.text}" goes backwards, so its pages come out in reverse order.`;
+			return m.backwards(w.text);
 		case 'cutIgnored':
-			return `Cutting after page ${w.page} does nothing: it is the last page.`;
+			return m.cutIgnored(w.page);
 		case 'naming':
 			return namingWarningMessage(w);
 	}
 }
 
 export function mergeWarningMessage(w: MergeWarning, names: string[]): string {
+	const m = t().errors.warning;
 	switch (w.kind) {
 		case 'range':
-			return `${names[w.file] ?? `File ${w.file + 1}`}: "${w.warning.text}" runs backwards, so its pages come out in reverse order.`;
+			return m.mergeBackwards(names[w.file] ?? m.fileN(w.file + 1), w.warning.text);
 		case 'annotationsDropped':
-			return 'With one page size, links, comments and form fields are removed: they cannot be scaled with the page.';
+			return m.annotationsDropped;
 	}
 }

@@ -14,7 +14,7 @@ use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Runtime, State};
 
-use crate::error::AppError;
+use crate::error::{AppError, IoCode};
 use crate::files::{self, FileRef};
 
 /// Largest range served in one call (PDF.js asks for 64 KiB – a few MiB).
@@ -47,7 +47,7 @@ pub async fn open_reader<R: Runtime>(
     let length = f
         .metadata()
         .map(|m| m.len())
-        .map_err(|e| AppError::io_msg("read the file", e))?;
+        .map_err(|e| AppError::io_msg(IoCode::Read, e))?;
     let handle = readers.next.fetch_add(1, Ordering::Relaxed) + 1;
     let mut open = readers.open.lock().expect("readers lock");
     if open.len() >= MAX_OPEN {
@@ -69,19 +69,23 @@ pub async fn read_range(
     end: u64,
 ) -> CmdResult<Response> {
     let mut open = readers.open.lock().expect("readers lock");
-    let (file, length) = open.get_mut(&handle).ok_or_else(|| AppError::Io {
-        message: "This file is no longer open. Open it again.".into(),
+    let (file, length) = open.get_mut(&handle).ok_or_else(|| {
+        AppError::plain(
+            IoCode::NotOpen,
+            "This file is no longer open. Open it again.",
+        )
     })?;
     let end = end.min(*length);
     if start > end || end - start > MAX_RANGE {
-        return Err(AppError::Io {
-            message: format!("Invalid read range {start}..{end}."),
-        });
+        return Err(AppError::plain(
+            IoCode::BadRange,
+            format!("Invalid read range {start}..{end}."),
+        ));
     }
     let mut buf = vec![0; (end - start) as usize];
     file.seek(SeekFrom::Start(start))
         .and_then(|_| file.read_exact(&mut buf))
-        .map_err(|e| AppError::io_msg("read the file", e))?;
+        .map_err(|e| AppError::io_msg(IoCode::Read, e))?;
     Ok(Response::new(buf))
 }
 

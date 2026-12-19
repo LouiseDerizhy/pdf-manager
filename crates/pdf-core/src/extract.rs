@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, dictionary};
 
-use crate::error::{PdfError, Result};
+use crate::error::{PdfError, PlanIssue, Result};
 use crate::inspect::{OutlineEntry, inherited, outline};
 
 /// Inheritable page attributes (PDF 32000-1, table 30) that must be copied onto a
@@ -32,15 +32,13 @@ pub fn extract_pages(src: &Document, pages: &[u32], opts: ExtractOptions) -> Res
     let all_page_ids: HashSet<ObjectId> = page_map.values().copied().collect();
     let mut selected_ids = Vec::with_capacity(pages.len());
     for &p in pages {
-        let id = *page_map.get(&p).ok_or_else(|| PdfError::InvalidPlan {
-            message: format!("Page {p} does not exist in this PDF."),
-        })?;
+        let id = *page_map
+            .get(&p)
+            .ok_or_else(|| PdfError::from(PlanIssue::PageMissing { page: p }))?;
         selected_ids.push(id);
     }
     if selected_ids.is_empty() {
-        return Err(PdfError::InvalidPlan {
-            message: "An output needs at least one page.".into(),
-        });
+        return Err(PlanIssue::EmptyOutput.into());
     }
     let selected_set: HashSet<ObjectId> = selected_ids.iter().copied().collect();
     let pages_nodes: HashSet<ObjectId> = src

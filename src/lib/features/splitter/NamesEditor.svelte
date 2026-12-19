@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { CircleAlert, ClipboardCopy, Eraser, WandSparkles } from '@lucide/svelte';
 	import type { PlannedOutput } from '#lib/ipc/types.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { Button, Table, Textarea } from '#lib/ui/index.ts';
 	import { pagesLabel, setOutputName } from './state.ts';
 
@@ -32,57 +33,54 @@
 	}
 
 	function status(o: PlannedOutput): string {
-		if (o.deduplicated) return 'Number added';
-		if (o.sanitized) return 'Characters replaced';
-		if (o.line === null) return 'Default name';
+		if (o.deduplicated) return t().split.numberAdded;
+		if (o.sanitized) return t().split.charsReplaced;
+		if (o.line === null) return t().split.defaultName;
 		return '';
 	}
 
-	const columns = [
+	const columns = $derived([
 		{ key: 'n', label: '#', mono: true, width: '40px' },
-		{ key: 'pages', label: 'Pages', mono: true },
-		{ key: 'count', label: 'Count', align: 'end' as const, mono: true, width: '64px' },
-		{ key: 'name', label: 'File name' },
-		{ key: 'status', label: 'Status' }
-	];
+		{ key: 'pages', label: t().split.colPages, mono: true },
+		{ key: 'count', label: t().split.colCount, align: 'end' as const, mono: true, width: '64px' },
+		{ key: 'name', label: t().split.colName },
+		{ key: 'status', label: t().split.colStatus }
+	]);
 </script>
 
 <div class="names">
 	<div class="editor">
 		<Textarea
 			id="split-names"
-			label={listMode ? 'Files: one per line, name | pages' : 'File names, one per line'}
+			label={listMode ? t().split.listLabel : t().split.namesLabel}
 			bind:value={text}
 			rows={10}
 			mono
-			placeholder={listMode
-				? 'Cover | 1\nChapter 1 | 2-14\nChapter 2 | 15-end'
-				: 'Paste or type names, one per line.\nLeave empty to use the pattern below.'}
-			hint={listMode
-				? 'A TAB works like |, so you can paste two columns from a spreadsheet.'
-				: 'Placeholders: {original} {n} {n:03} {start} {end} {pages} {date} {bookmark}'}
+			placeholder={listMode ? t().split.listPlaceholder : t().split.namesPlaceholder}
+			hint={listMode ? t().split.listTabHint : t().split.namesHint}
 		/>
 		{#if unusedLines.length}
 			<p class="warn">
 				<CircleAlert size={14} strokeWidth={2.5} aria-hidden="true" />
-				{unusedLines.length === 1 ? 'Line' : 'Lines'}
-				<span class="mono">{unusedLines.join(', ')}</span>
-				not used: there are more names than files.
+				{t().split.unusedLines(unusedLines)}
 			</p>
 		{/if}
 		<div class="pattern">
-			<label for="split-pattern">Pattern for unnamed files</label>
+			<label for="split-pattern">{t().split.pattern}</label>
 			<input id="split-pattern" class="mono" bind:value={pattern} spellcheck="false" />
 		</div>
 		<div class="tools">
 			<Button size="sm" onclick={onfill} disabled={listMode || !outputs.length}>
-				<WandSparkles size={14} /> Fill from pattern
+				<WandSparkles size={14} />
+				{t().split.fill}
 			</Button>
 			<Button size="sm" onclick={() => (text = '')} disabled={!text}>
-				<Eraser size={14} /> Clear
+				<Eraser size={14} />
+				{t().split.clear}
 			</Button>
 			<Button size="sm" onclick={oncopy} disabled={!outputs.length}>
-				<ClipboardCopy size={14} /> Copy list
+				<ClipboardCopy size={14} />
+				{t().split.copyList}
 			</Button>
 		</div>
 	</div>
@@ -90,7 +88,7 @@
 	<div class="preview">
 		{#if outputs.length}
 			<Table
-				caption="Files that will be created"
+				caption={t().split.tableCaption}
 				{columns}
 				rows={outputs}
 				rowKey={(_, i) => i}
@@ -104,7 +102,7 @@
 						<input
 							class="name-input"
 							value={o.fileName}
-							aria-label="Name of file {i + 1}"
+							aria-label={t().split.nameOf(i + 1)}
 							spellcheck="false"
 							onchange={(e) => rename(i, e.currentTarget.value)}
 							onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

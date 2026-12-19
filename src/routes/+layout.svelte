@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import { Moon, Sun } from '@lucide/svelte';
 	import { onMount, type Snippet } from 'svelte';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { NAV, SETTINGS_NAV } from '#lib/nav.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
 	import { theme } from '#lib/theme.svelte.ts';
@@ -22,6 +23,7 @@
 	onMount(() => {
 		void prefs.load();
 		theme.apply();
+		i18n.apply();
 		resolved = theme.resolved();
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => (resolved = theme.resolved());
@@ -48,17 +50,17 @@
 <svelte:window {onkeydown} />
 
 <div class="shell">
-	<nav class="sidebar" aria-label="Main">
-		<a class="brand" href={resolve('/split')} aria-label="PDF Manager home">
+	<nav class="sidebar" aria-label={t().common.mainNav}>
+		<a class="brand" href={resolve('/split')} aria-label={t().common.home}>
 			<span class="mark" aria-hidden="true"></span>
-			<span>PDF Manager</span>
+			<span>{t().common.appName}</span>
 		</a>
 		<ul>
 			{#each NAV as item (item.href)}
 				<li>
 					<a href={resolve(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
 						<item.icon size={18} aria-hidden="true" />
-						<span>{item.label}</span>
+						<span>{t().common.nav[item.key]}</span>
 						<kbd class="mono" aria-hidden="true">Ctrl {item.shortcut}</kbd>
 					</a>
 				</li>
@@ -70,10 +72,10 @@
 				aria-current={isActive(SETTINGS_NAV.href) ? 'page' : undefined}
 			>
 				<SETTINGS_NAV.icon size={18} aria-hidden="true" />
-				<span>{SETTINGS_NAV.label}</span>
+				<span>{t().common.nav.settings}</span>
 			</a>
 			<IconButton
-				label={resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+				label={resolved === 'dark' ? t().common.toLight : t().common.toDark}
 				onclick={toggleTheme}
 			>
 				{#if resolved === 'dark'}<Sun />{:else}<Moon />{/if}
@@ -85,11 +87,11 @@
 		{@render children()}
 	</main>
 
-	<nav class="bottom" aria-label="Main">
+	<nav class="bottom" aria-label={t().common.mainNav}>
 		{#each all as item (item.href)}
 			<a href={resolve(item.href)} aria-current={isActive(item.href) ? 'page' : undefined}>
 				<item.icon size={20} aria-hidden="true" />
-				<span>{item.label}</span>
+				<span>{t().common.nav[item.key]}</span>
 			</a>
 		{/each}
 	</nav>

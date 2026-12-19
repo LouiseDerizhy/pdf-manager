@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { PDFDocumentProxy } from 'pdfjs-dist';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { createFlipEngine, type FlipEngine } from './FlipEngine.ts';
 	import { createPageImages, type PageColors, type PageImages } from './pages.ts';
 	import { renderOrder, spreadLabel, type BookOrientation } from './spreads.ts';
@@ -71,7 +72,7 @@
 			leaf.className = 'leaf';
 			leaf.dataset.page = String(i + 1);
 			const img = document.createElement('img');
-			img.alt = `Page ${i + 1}`;
+			img.alt = t().reader.pageN(i + 1);
 			img.decoding = 'async';
 			img.draggable = false;
 			const num = document.createElement('span');
@@ -132,7 +133,7 @@
 		bind:this={host}
 		role="document"
 		aria-roledescription="book"
-		aria-label="Book view, {label} of {doc.numPages}"
+		aria-label={t().reader.bookRegion(label, doc.numPages)}
 		tabindex="-1"
 	></div>
 </div>

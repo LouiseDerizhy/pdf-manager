@@ -2,6 +2,7 @@
 	// Contact sheet of the merged document: every output page at its real
 	// proportions, with the source page placed, scaled and turned as the plan says.
 	import type { FileRef, MergePlan, PdfInfo } from '#lib/ipc/types.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import Thumb from '#lib/pdf/Thumb.svelte';
 	import { sheetGeometry } from './state.ts';
 
@@ -24,7 +25,7 @@
 	);
 </script>
 
-<ol class="sheets" aria-label="Pages of the merged PDF">
+<ol class="sheets" aria-label={t().merge.sheetLabel}>
 	{#each pages as { p, i, src, g } (i)}
 		<li class="item">
 			<div
@@ -33,8 +34,8 @@
 				style:width="{g.sheet.width}px"
 				style:height="{g.sheet.height}px"
 				title={src
-					? `Page ${i + 1}: page ${p.page} of ${plan.files[p.file ?? 0]?.name ?? ''}${p.autoRotated ? ', turned to fit' : ''}`
-					: `Page ${i + 1}: blank`}
+					? t().merge.sheetPage(i + 1, p.page, plan.files[p.file ?? 0]?.name ?? '', !!p.autoRotated)
+					: t().merge.sheetBlank(i + 1)}
 			>
 				{#if src}
 					<div

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import { Scissors } from '@lucide/svelte';
 	import type { FileRef, PageInfo } from '#lib/ipc/types.ts';
 	import Thumb from '#lib/pdf/Thumb.svelte';
@@ -18,7 +19,7 @@
 	const WIDTH = 88;
 </script>
 
-<ol class="strip" aria-label="Pages">
+<ol class="strip" aria-label={t().split.stripLabel}>
 	{#each pages as p, i (p.number)}
 		{@const g = groups[i] ?? null}
 		{@const next = groups[i + 1] ?? null}
@@ -26,7 +27,7 @@
 			<Thumb {file} page={p.number} width={WIDTH} aspect={p.width / p.height} />
 			<span class="label mono">
 				<span>{p.number}</span>
-				{#if g !== null}<span class="badge" title="File {g + 1}">{g + 1}</span>{/if}
+				{#if g !== null}<span class="badge" title={t().split.fileN(g + 1)}>{g + 1}</span>{/if}
 			</span>
 		</li>
 		{#if i < pages.length - 1}
@@ -37,8 +38,8 @@
 						class="cut"
 						class:on={cuts.has(p.number)}
 						aria-pressed={cuts.has(p.number)}
-						aria-label="Cut after page {p.number}"
-						title="Cut after page {p.number}"
+						aria-label={t().split.cutAfterPage(p.number)}
+						title={t().split.cutAfterPage(p.number)}
 						onclick={() => oncut(p.number)}
 					>
 						<Scissors size={14} />

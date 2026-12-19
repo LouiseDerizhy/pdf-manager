@@ -1,3 +1,5 @@
+import { t } from '#lib/i18n/index.svelte.ts';
+
 // Spread arithmetic for book view. Pages are 0-based here (page-flip's indices).
 // Landscape shows the cover alone, then pairs: [0] [1 2] [3 4] … ; portrait shows
 // one page at a time.
@@ -87,5 +89,5 @@ export function stepTarget(
 /** "Pages 2–3" style label for the visible spread (1-based for people). */
 export function spreadLabel(page: number, pageCount: number, orientation: BookOrientation): string {
 	const [a, b] = pagesOf(spreadOf(page, orientation), pageCount, orientation);
-	return a === b ? `Page ${a + 1}` : `Pages ${a + 1}–${b + 1}`;
+	return a === b ? t().reader.spreadOne(a + 1) : t().reader.spreadTwo(a + 1, b + 1);
 }

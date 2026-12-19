@@ -24,7 +24,7 @@ use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId, SaveOptions, Stream};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{PdfError, Result, guard};
+use crate::error::{PdfError, PlanIssue, Result, guard};
 use crate::inspect::{inherited, load_document};
 use crate::progress::{Progress, ProgressSink};
 
@@ -113,19 +113,15 @@ impl Preset {
 
 impl ImageOptions {
     pub fn validate(&self) -> Result<()> {
-        let bad = |message: &str| {
-            Err(PdfError::InvalidPlan {
-                message: message.into(),
-            })
-        };
+        let bad = |issue: PlanIssue| Err(PdfError::from(issue));
         if !(36.0..=1200.0).contains(&self.target_dpi) {
-            return bad("Target resolution must be between 36 and 1200 DPI.");
+            return bad(PlanIssue::BadTargetDpi);
         }
         if !(self.threshold_dpi >= self.target_dpi && self.threshold_dpi <= 2400.0) {
-            return bad("Only downsample above must be at least the target resolution.");
+            return bad(PlanIssue::BadThresholdDpi);
         }
         if !(1..=100).contains(&self.quality) {
-            return bad("JPEG quality must be between 1 and 100.");
+            return bad(PlanIssue::BadQuality);
         }
         Ok(())
     }
