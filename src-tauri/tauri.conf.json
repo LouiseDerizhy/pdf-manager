@@ -45,15 +45,6 @@
 		"license": "MIT",
 		"copyright": "© 2026 Louise Derizhy",
 		"publisher": "Louise Derizhy",
-		"fileAssociations": [
-			{
-				"ext": ["pdf"],
-				"name": "PDF document",
-				"description": "PDF document",
-				"mimeType": "application/pdf",
-				"role": "Viewer"
-			}
-		],
 		"windows": {
 			"nsis": {
 				"installMode": "perMachine"
