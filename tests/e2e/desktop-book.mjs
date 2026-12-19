@@ -30,6 +30,8 @@ const page = browser
 if (!page) throw new Error('app page not found');
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+// The checks below look for English text, and WebView2 follows the system language.
+await page.evaluate(() => localStorage.setItem('pdfm.locale', 'en'));
 const results = {};
 const check = (name, ok, detail = '') => {
 	results[name] = ok ? 'ok' : `FAIL ${detail}`;

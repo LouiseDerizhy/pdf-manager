@@ -24,6 +24,8 @@ const page = browser
 if (!page) throw new Error('app page not found');
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+// The checks below look for English text, and WebView2 follows the system language.
+await page.evaluate(() => localStorage.setItem('pdfm.locale', 'en'));
 await page.goto('http://localhost:1420/merge', { waitUntil: 'networkidle' });
 
 await page.evaluate(
