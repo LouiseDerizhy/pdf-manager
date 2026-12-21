@@ -1,31 +1,9 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import type { PDFDocumentProxy } from 'pdfjs-dist';
-	import {
-		Bookmark,
-		BookmarkCheck,
-		BookDown,
-		ChevronDown,
-		ChevronLeft,
-		ChevronRight,
-		ChevronUp,
-		CircleAlert,
-		Ellipsis,
-		FolderOpen,
-		Moon,
-		PanelLeft,
-		Search,
-		X,
-		ZoomIn,
-		ZoomOut
-	} from '@lucide/svelte';
+	import { t } from '#lib/i18n/index.svelte.ts';
 	import * as cmd from '#lib/ipc/commands.ts';
 	import { errorMessage } from '#lib/ipc/errors.ts';
 	import type { PickedFile } from '#lib/ipc/types.ts';
 	import { closePdf, fileKey, openPdf, pinPdf } from '#lib/pdf/loader.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
 	import { detectPlatform, files } from '#lib/platform/index.ts';
 	import { prefs, type RecentFile, type ScrollKind, type SpreadKind } from '#lib/prefs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -40,24 +18,46 @@
 		toasts,
 		type MenuItem
 	} from '#lib/ui/index.ts';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import {
+		BookDown,
+		Bookmark,
+		BookmarkCheck,
+		ChevronDown,
+		ChevronLeft,
+		ChevronRight,
+		ChevronUp,
+		CircleAlert,
+		Ellipsis,
+		FolderOpen,
+		Moon,
+		PanelLeft,
+		Search,
+		X,
+		ZoomIn,
+		ZoomOut
+	} from '@lucide/svelte';
+	import type { PDFDocumentProxy } from 'pdfjs-dist';
+	import { onMount, tick, untrack } from 'svelte';
 	import Recent from './Recent.svelte';
 	import Sidebar from './Sidebar.svelte';
 	import Book from './book/Book.svelte';
 	import SaveBookDialog from './book/SaveBookDialog.svelte';
 	import { readerAction } from './keys.ts';
 	import { marksInRange } from './marks.ts';
-	import { closeTab, openTab, cycleTab, type Tabs } from './tabs.ts';
 	import { destPage } from './outline.ts';
-	import { createViewer, type FindResult, type Viewer } from './viewer.ts';
 	import {
 		LAYOUT_OPTIONS,
+		modeOf,
 		VIEW_MODES,
 		ZOOM_PRESETS,
-		modeOf,
 		zoomLabel,
 		zoomPresetLabel,
 		type ViewMode
 	} from './state.ts';
+	import { closeTab, cycleTab, openTab, type Tabs } from './tabs.ts';
+	import { createViewer, type FindResult, type Viewer } from './viewer.ts';
 
 	const gw = files();
 
@@ -1133,7 +1133,7 @@
 	.start {
 		display: grid;
 		gap: var(--space-6);
-		max-width: 1080px;
+		max-width: 1200px;
 	}
 	.lock,
 	.failure {
