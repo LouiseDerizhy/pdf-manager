@@ -1,5 +1,6 @@
 // Reader tabs (SPEC R11): several documents open, one shown. Only the shown document
 // is loaded in the viewer; the others are just their file and, once unlocked, password.
+import { fileKey } from '#lib/ipc/fileref.ts';
 import type { PickedFile } from '#lib/ipc/types.ts';
 
 export interface Tab {
@@ -17,7 +18,7 @@ export interface Tabs {
 /** More tabs than this and the oldest unshown one is closed. */
 export const MAX_TABS = 12;
 
-const key = (f: PickedFile) => JSON.stringify(f.file);
+const key = (f: PickedFile) => fileKey(f.file);
 
 /** Show a file: its tab if it is open already, else a new tab after the shown one. Pure. */
 export function openTab(tabs: Tabs, file: PickedFile): Tabs {

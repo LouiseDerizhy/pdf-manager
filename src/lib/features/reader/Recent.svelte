@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
+	import { fileKey } from '#lib/ipc/fileref.ts';
 	import type { FileRef } from '#lib/ipc/types.ts';
 	import type { RecentFile } from '#lib/prefs.svelte.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -22,7 +23,7 @@
 	<section class="recent" aria-labelledby="recent-h">
 		<h2 id="recent-h">{t().reader.recent}</h2>
 		<ul>
-			{#each items as r (JSON.stringify(r.file))}
+			{#each items as r (fileKey(r.file))}
 				<li>
 					<button type="button" class="open" onclick={() => onopen(r)} title={where(r) || r.name}>
 						<span class="name">{r.name}</span>

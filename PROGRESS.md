@@ -6,6 +6,13 @@
 
 ## Done
 
+### Perbaikan (2026-12-21)
+
+- **Reader "500 Internal Error" di Android yang bertahan sampai Clear data** (dilaporkan user, build rilis). Penyebab: file dibandingkan dengan `JSON.stringify(FileRef)`. Rust mengirim field dalam urutan struct (`kind, uri, documentTopTreeUri`), sedangkan `tauri-plugin-store` menyimpannya lewat `serde_json::Map` yang mengurutkan kunci (`documentTopTreeUri, kind, uri`). Setelah restart, file yang sama dibuka lagi tidak dikenali sebagai entri recent yang sudah ada, jadi tersimpan dua kali. Setelah restart berikutnya keduanya identik, dan `{#each}` berkunci di `Recent.svelte` melempar `each_key_duplicate` (juga di build produksi), sehingga SvelteKit menampilkan 500 setiap kali app dibuka. Desktop tidak kena karena `{kind, path}` sudah urut abjad. Efek samping yang sama: bookmark dan posisi baca file Android "hilang" setelah restart.
+  - Perbaikan: `src/lib/ipc/fileref.ts` (`fileKey` / `sameFile` yang tidak bergantung urutan field, `isFileRef`) dipakai di prefs, marks, tabs, loader, Recent, dan Compress. Saat dimuat, `normalizeRecent` dan `normalizeMarkSets` membuang entri rusak, menggabungkan duplikat (recent: entri terbaru menang; bookmark: per halaman yang `at`-nya terbaru), lalu menulis hasilnya kembali. Jadi perangkat yang sudah terkena pulih sendiri tanpa Clear data.
+  - Test: `fileref.test.ts` (4), `prefs.test.ts` (3), `marks.test.ts` (+3). Reproduksi E2E (localStorage berisi recent dobel): sebelum perbaikan 500, sesudahnya Reader terbuka dengan 1 entri dan data tersimpan sudah bersih. Belum diuji ulang di tablet.
+  - Usulan (belum dikerjakan): `src/hooks.client.ts` `handleError` + `+error.svelte` agar error berikutnya menampilkan penyebab, bukan "500 Internal Error" kosong.
+
 ### Pasca Fase 8 (2026-12-19)
 
 - **Kredit "© 2026 Louise Derizhy"**: `LICENSE` (MIT), README (Credits), `tauri.conf.json` (`copyright`, `publisher`), `authors` di Cargo workspace + `package.json`, grup **About** di Settings (nama, versi dari `package.json` lewat `__APP_VERSION__`, lisensi, kredit).

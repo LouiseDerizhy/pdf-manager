@@ -5,6 +5,7 @@ import {
 	MAX_NOTE,
 	marksFor,
 	marksInRange,
+	normalizeMarkSets,
 	removeMark,
 	setNote,
 	toggleMark,
@@ -60,5 +61,39 @@ describe('marks', () => {
 		s = removeMark(s, a, 1);
 		expect(marksFor(s, a).map((m) => m.page)).toEqual([30]);
 		expect(marksInRange(marksFor(s, a), 10)).toEqual([]);
+	});
+});
+
+describe('normalizeMarkSets', () => {
+	const live: FileRef = { kind: 'uri', uri: 'content://x/a.pdf', documentTopTreeUri: null };
+	const stored = JSON.parse('{"documentTopTreeUri":null,"kind":"uri","uri":"content://x/a.pdf"}');
+
+	it('finds marks of a file stored with its fields in another order', () => {
+		const sets = normalizeMarkSets([{ file: stored, marks: [{ at: 1, note: '', page: 3 }] }]);
+		expect(marksFor(sets, live)).toEqual([{ page: 3, note: '', at: 1 }]);
+	});
+
+	it('merges sets of the same file, the newest mark per page wins', () => {
+		const sets = normalizeMarkSets([
+			{ file: live, marks: [{ page: 3, note: 'new', at: 5 }] },
+			{
+				file: stored,
+				marks: [
+					{ page: 3, note: 'old', at: 1 },
+					{ page: 8, note: '', at: 2 }
+				]
+			}
+		]);
+		expect(sets).toHaveLength(1);
+		expect(sets[0]!.marks).toEqual([
+			{ page: 3, note: 'new', at: 5 },
+			{ page: 8, note: '', at: 2 }
+		]);
+	});
+
+	it('drops unusable entries', () => {
+		expect(normalizeMarkSets(null)).toEqual([]);
+		expect(normalizeMarkSets([null, { file: { kind: 'x' }, marks: [] }, { file: a }])).toEqual([]);
+		expect(normalizeMarkSets([{ file: a, marks: [{ page: 'x' }] }])).toEqual([]);
 	});
 });

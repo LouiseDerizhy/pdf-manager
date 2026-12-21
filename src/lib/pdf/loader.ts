@@ -3,6 +3,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { fileKey } from '#lib/ipc/fileref.ts';
 import type { FileRef } from '#lib/ipc/types.ts';
 import { files } from '#lib/platform/index.ts';
 
@@ -10,7 +11,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 const ASSETS = '/pdfjs/';
 
-export const fileKey = (f: FileRef) => JSON.stringify(f);
+export { fileKey };
 
 interface OpenDoc {
 	doc: Promise<PDFDocumentProxy>;
