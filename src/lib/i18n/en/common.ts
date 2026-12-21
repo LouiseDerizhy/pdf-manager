@@ -50,6 +50,19 @@ export const common = {
 	saved: (name: string) => `Saved “${name}”.`,
 	copied: 'File names copied.',
 	copyFailed: 'Could not copy to the clipboard.',
+	errorPage: {
+		notFound: 'Page not found',
+		notFoundText: 'This page does not exist in PDF Manager.',
+		failed: 'This page stopped working',
+		failedText:
+			'An unexpected error stopped this page. Your files were not changed. Reload to try again; if it happens again, copy the details and include them in a bug report.',
+		status: (n: number) => `Error ${n}`,
+		details: 'Technical details',
+		reload: 'Reload',
+		goHome: 'Go to Split',
+		copy: 'Copy details',
+		copied: 'Error details copied.'
+	},
 	settings: {
 		title: 'Settings',
 		lede: 'Preferences are stored on this device only.',

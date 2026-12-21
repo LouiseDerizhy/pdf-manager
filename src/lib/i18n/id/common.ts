@@ -48,6 +48,19 @@ export const common: Messages['common'] = {
 	saved: (name: string) => `“${name}” tersimpan.`,
 	copied: 'Nama file disalin.',
 	copyFailed: 'Tidak bisa menyalin ke clipboard.',
+	errorPage: {
+		notFound: 'Halaman tidak ditemukan',
+		notFoundText: 'Halaman ini tidak ada di PDF Manager.',
+		failed: 'Halaman ini berhenti bekerja',
+		failedText:
+			'Error tak terduga menghentikan halaman ini. File Anda tidak diubah. Muat ulang untuk mencoba lagi; jika terjadi lagi, salin detailnya dan sertakan dalam laporan bug.',
+		status: (n: number) => `Error ${n}`,
+		details: 'Detail teknis',
+		reload: 'Muat ulang',
+		goHome: 'Ke Split',
+		copy: 'Salin detail',
+		copied: 'Detail error disalin.'
+	},
 	settings: {
 		title: 'Pengaturan',
 		lede: 'Preferensi hanya disimpan di perangkat ini.',

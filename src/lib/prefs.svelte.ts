@@ -2,10 +2,12 @@
 // and Reader view settings. Stored with tauri-plugin-store (Rust side, `prefs.json`
 // in the app data folder); the browser build falls back to localStorage.
 import * as cmd from '#lib/ipc/commands.ts';
+import { fileKey, isFileRef, sameFile } from '#lib/ipc/fileref.ts';
 import type { DirRef, FileRef } from '#lib/ipc/types.ts';
 import { detectPlatform } from '#lib/platform/index.ts';
 import {
 	marksFor,
+	normalizeMarkSets,
 	removeMark,
 	setNote,
 	toggleMark,
@@ -65,12 +67,44 @@ export const defaultPrefs = (): Prefs => ({
 const LS_KEY = 'pdfm.prefs';
 const LEGACY_OUT = 'pdfm.outdir.';
 
-const sameFile = (a: FileRef, b: FileRef) => JSON.stringify(a) === JSON.stringify(b);
-
 /** Recent list with `entry` first, without duplicates, capped. Pure. */
 export function withRecent(list: RecentFile[], entry: RecentFile): RecentFile[] {
 	return [entry, ...list.filter((r) => !sameFile(r.file, entry.file))].slice(0, MAX_RECENT);
 }
+
+/**
+ * Stored recent list, cleaned: unusable entries dropped and each file kept once (the
+ * first, newest, entry wins). Earlier versions compared files by field order, and the
+ * store sorts the fields, so a settings file can hold the same file twice; a duplicate
+ * broke the Reader's keyed recent list on every start. Pure.
+ */
+export function normalizeRecent(raw: unknown): RecentFile[] {
+	if (!Array.isArray(raw)) return [];
+	// A plain object: this .svelte.ts file is linted for reactive Sets.
+	const seen: Record<string, true> = {};
+	const out: RecentFile[] = [];
+	for (const r of raw as Array<Partial<RecentFile> | null>) {
+		if (!r || !isFileRef(r.file)) continue;
+		const k = fileKey(r.file);
+		if (seen[k]) continue;
+		seen[k] = true;
+		const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+		out.push({
+			file: r.file,
+			name: typeof r.name === 'string' ? r.name : '',
+			size: num(r.size, 0),
+			openedAt: num(r.openedAt, 0),
+			page: Math.max(1, Math.trunc(num(r.page, 1))),
+			pageCount: Math.max(0, Math.trunc(num(r.pageCount, 0)))
+		});
+		if (out.length >= MAX_RECENT) break;
+	}
+	return out;
+}
+
+/** Sets and marks in a stored list, to tell whether cleaning it changed anything. */
+const countMarks = (sets: unknown[]) =>
+	`${sets.length}/${sets.reduce<number>((n, s) => n + ((s as Partial<MarkSet> | null)?.marks?.length ?? 0), 0)}`;
 
 class PrefsStore {
 	data = $state<Prefs>(defaultPrefs());
@@ -85,7 +119,7 @@ class PrefsStore {
 	}
 
 	async #read() {
-		let raw: Partial<Prefs>;
+		let raw: Partial<Prefs> | null;
 		try {
 			raw = this.#tauri
 				? ((await cmd.prefsGet()) as Partial<Prefs>)
@@ -93,13 +127,27 @@ class PrefsStore {
 		} catch {
 			raw = {};
 		}
+		if (!raw || typeof raw !== 'object') raw = {};
 		const d = defaultPrefs();
+		const recent = normalizeRecent(raw.recent);
+		const marks = normalizeMarkSets(raw.marks);
 		this.data = {
-			recent: Array.isArray(raw.recent) ? raw.recent : d.recent,
-			marks: Array.isArray(raw.marks) ? raw.marks : d.marks,
-			outputDirs: raw.outputDirs && typeof raw.outputDirs === 'object' ? raw.outputDirs : {},
-			reader: { ...d.reader, ...(raw.reader ?? {}) }
+			recent,
+			marks,
+			outputDirs:
+				raw.outputDirs && typeof raw.outputDirs === 'object' && !Array.isArray(raw.outputDirs)
+					? raw.outputDirs
+					: {},
+			reader: {
+				...d.reader,
+				...(raw.reader && typeof raw.reader === 'object' ? raw.reader : {})
+			}
 		};
+		// Write the cleaned lists back, so a damaged settings file heals once.
+		if (Array.isArray(raw.recent) && raw.recent.length !== recent.length)
+			this.set('recent', recent);
+		if (Array.isArray(raw.marks) && countMarks(raw.marks) !== countMarks(marks))
+			this.set('marks', marks);
 		this.#migrateLegacy();
 	}
 

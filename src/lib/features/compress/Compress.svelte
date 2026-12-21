@@ -5,6 +5,7 @@
 	import { BookOpen, CircleAlert, Columns2, FolderOpen, Plus, X } from '@lucide/svelte';
 	import * as cmd from '#lib/ipc/commands.ts';
 	import { errorMessage, isKind } from '#lib/ipc/errors.ts';
+	import { fileKey } from '#lib/ipc/fileref.ts';
 	import type {
 		CompressAnalysis,
 		CompressReport,
@@ -127,9 +128,9 @@
 	}
 
 	async function add(picked: PickedFile[]) {
-		const known = new Set(entries.map((e) => JSON.stringify(e.picked.file)));
+		const known = new Set(entries.map((e) => fileKey(e.picked.file)));
 		const fresh: Entry[] = picked
-			.filter((p) => !known.has(JSON.stringify(p.file)))
+			.filter((p) => !known.has(fileKey(p.file)))
 			.map((p) => ({
 				id: nextId++,
 				picked: p,
