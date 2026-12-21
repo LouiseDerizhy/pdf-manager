@@ -163,6 +163,8 @@ Two kinds of tests are off by default:
 
   `desktop-open-with.mjs` is different: it starts a built app itself, with a PDF as argument (`node tests/e2e/desktop-open-with.mjs target/release/pdf-manager.exe <fixture dir>`).
 
+  `browser-reader-fit.mjs` needs no Tauri and runs on any system: it opens PDFs in a browser against the dev server (`pnpm dev`, then `node tests/e2e/browser-reader-fit.mjs`) and checks that pages fit the screen.
+
 ## Credits
 
 © 2026 Louise Derizhy

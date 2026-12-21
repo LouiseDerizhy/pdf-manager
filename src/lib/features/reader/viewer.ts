@@ -15,8 +15,36 @@ import {
 	SpreadMode
 } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import type { ScrollKind, SpreadKind } from '#lib/prefs.svelte.ts';
+import { fitScale, isFitKind, type FitKind } from './fit.ts';
 
 export { FindState };
+
+/** CSS px per PDF point: PDF.js lays pages out at 96 dpi. */
+const CSS_PER_POINT = 96 / 72;
+/**
+ * Documents up to this many pages have all their page sizes read in the background, so
+ * the fitted zooms can use the widest page. Bigger ones are streamed and reading every
+ * page would fetch most of the file: they use the pages PDF.js has loaded so far.
+ */
+const SCAN_LIMIT = 300;
+const SCAN_BATCH = 20;
+
+/** Width of the widest page among the first `SCAN_LIMIT`, at scale 1 in CSS px. */
+async function scanWidest(doc: PDFDocumentProxy, stop: () => boolean): Promise<number> {
+	let widest = 0;
+	const count = Math.min(doc.numPages, SCAN_LIMIT);
+	for (let from = 1; from <= count && !stop(); from += SCAN_BATCH) {
+		const numbers = Array.from(
+			{ length: Math.min(SCAN_BATCH, count - from + 1) },
+			(_, i) => from + i
+		);
+		const pages = await Promise.all(numbers.map((n) => doc.getPage(n)));
+		for (const page of pages) {
+			widest = Math.max(widest, page.getViewport({ scale: CSS_PER_POINT }).width);
+		}
+	}
+	return widest;
+}
 
 export interface FindResult {
 	state: 'found' | 'notFound' | 'wrapped' | 'pending';
@@ -92,10 +120,56 @@ export function createViewer({
 	pdf.setDocument(doc);
 	links.setDocument(doc, null);
 
+	// "auto" and "page-width" are fitted here (see fit.ts) and handed to PDF.js as plain
+	// numbers; `named` remembers which one is active so a resize or a layout change can
+	// fit again, and so the zoom menu keeps showing the name. Any other zoom clears it.
+	let named: FitKind | null = null;
+	let applying = false;
+	let destroyed = false;
+	let scanned = 0;
+
+	/** Widest page at scale 1: the background scan, or else the pages loaded so far. */
+	function widestPage(): number {
+		let widest = scanned;
+		for (let i = 0; i < pdf.pagesCount; i++) {
+			const view = pdf.getPageView(i);
+			if (view?.scale > 0) widest = Math.max(widest, view.width / view.scale);
+		}
+		return widest;
+	}
+
+	function applyNamed() {
+		if (!named || !pdf.pagesCount) return;
+		const first = pdf.getPageView(0);
+		if (!first || !(first.scale > 0)) return;
+		const scale = fitScale(named, {
+			area: { width: container.clientWidth, height: container.clientHeight },
+			widest: widestPage(),
+			first: { width: first.width / first.scale, height: first.height / first.scale },
+			across: pdf.spreadMode !== SpreadMode.NONE && pdf.scrollMode !== ScrollMode.HORIZONTAL ? 2 : 1
+		});
+		if (scale === null) return;
+		applying = true;
+		try {
+			pdf.currentScale = scale;
+		} finally {
+			applying = false;
+		}
+	}
+
 	eventBus.on('pagesinit', () => events.onReady());
 	eventBus.on('pagechanging', (e: { pageNumber: number }) => events.onPage(e.pageNumber));
 	eventBus.on('scalechanging', (e: { scale: number; presetValue?: string }) =>
-		events.onScale(e.presetValue ?? String(e.scale), e.scale)
+		events.onScale(applying && named ? named : (e.presetValue ?? String(e.scale)), e.scale)
+	);
+	// Page sizes known now: fit again (a no-op when all pages are the same size).
+	scanWidest(doc, () => destroyed).then(
+		(widest) => {
+			if (destroyed) return;
+			scanned = widest;
+			applyNamed();
+		},
+		() => {}
 	);
 	const onFind = (e: { state?: number; matchesCount?: { current: number; total: number } }) => {
 		const m = e.matchesCount ?? { current: 0, total: 0 };
@@ -115,10 +189,8 @@ export function createViewer({
 		const size = `${container.clientWidth}x${container.clientHeight}`;
 		if (size === lastSize || !pdf.pagesCount) return;
 		lastSize = size;
-		const value = pdf.currentScaleValue;
-		if (value === 'auto' || value === 'page-width' || value === 'page-fit') {
-			pdf.currentScaleValue = value;
-		}
+		if (named) applyNamed();
+		else if (pdf.currentScaleValue === 'page-fit') pdf.currentScaleValue = 'page-fit';
 		pdf.update();
 	});
 	resize.observe(container);
@@ -133,20 +205,27 @@ export function createViewer({
 		goToDest: (dest) => links.goToDestination(dest as string | unknown[]),
 		setScroll(kind) {
 			pdf.scrollMode = kind === 'single' ? ScrollMode.PAGE : ScrollMode.VERTICAL;
+			applyNamed();
 		},
 		setSpread(kind) {
 			// PDF.js: ODD = 1|2 3|4 (plain spread), EVEN = 1 2|3 (cover page alone).
 			pdf.spreadMode =
 				kind === 'spread' ? SpreadMode.ODD : kind === 'cover' ? SpreadMode.EVEN : SpreadMode.NONE;
+			// One page or two across changes the fitted scale.
+			applyNamed();
 		},
 		setZoom(value) {
-			pdf.currentScaleValue = value;
+			named = isFitKind(value) ? value : null;
+			if (named) applyNamed();
+			else pdf.currentScaleValue = value;
 		},
 		zoomBy(steps) {
+			named = null;
 			if (steps > 0) pdf.increaseScale({ steps });
 			else if (steps < 0) pdf.decreaseScale({ steps: -steps });
 		},
 		zoomAt(factor, origin) {
+			named = null;
 			pdf.updateScale({ scaleFactor: factor, origin, drawingDelay: 300 });
 		},
 		find(query, { again = false, previous = false }) {
@@ -168,6 +247,7 @@ export function createViewer({
 			eventBus.dispatch('findbarclose', { source: null });
 		},
 		destroy() {
+			destroyed = true;
 			resize.disconnect();
 			pdf.cleanup();
 			pdf.setDocument(null as unknown as PDFDocumentProxy);

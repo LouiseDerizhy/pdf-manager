@@ -1,6 +1,6 @@
 [package]
 name = "pdf-manager"
-version = "0.1.1"
+version = "0.1.2"
 description = "Offline PDF split, merge, compress and reader"
 edition.workspace = true
 license.workspace = true
