@@ -60,6 +60,7 @@ pub fn run() {
             commands::cancel_job,
             commands::reveal_file,
             commands::set_fullscreen,
+            commands::print_page,
             launch::take_launch_files,
             reader::open_reader,
             reader::read_range,

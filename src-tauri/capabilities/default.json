@@ -1,7 +1,7 @@
 {
 	"$schema": "../gen/schemas/desktop-schema.json",
 	"identifier": "default",
-	"description": "Main window. Only core IPC: file pickers, reading and writing go through the app's own Rust commands, so no fs, dialog, opener, http or shell permission is granted to the webview. webview print: on macOS Tauri routes window.print() (Reader printing) through this command.",
+	"description": "Main window. Only core IPC: file pickers, reading and writing go through the app's own Rust commands, so no fs, dialog, opener, http or shell permission is granted to the webview.",
 	"windows": ["main"],
-	"permissions": ["core:default", "core:webview:allow-print"]
+	"permissions": ["core:default"]
 }

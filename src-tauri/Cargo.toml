@@ -29,6 +29,12 @@ tauri-plugin-opener = "2.7.3"
 # "Open with" while the app runs: the second launch forwards its files and exits.
 tauri-plugin-single-instance = "2.5.5"
 
+# Printing opens the Windows print dialog through WebView2 (ShowPrintUI). Same versions
+# as wry's, so the COM types are the ones Tauri hands out.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39.1"
+windows-core = "0.62.2"
+
 [target.'cfg(target_os = "android")'.dependencies]
 # legacy-storage-permission: storage permission for Android 9 and older (minSdk 24), needed
 # to save into Documents/PDF Manager there; newer versions need no permission.

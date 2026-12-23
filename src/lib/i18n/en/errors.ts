@@ -73,6 +73,7 @@ export const errors = {
 		background: 'A background task failed',
 		revealFolder: 'Could not open the folder',
 		fullscreen: 'Could not switch to full screen',
+		print: 'Could not open the print dialog',
 		filePicker: 'Could not open the file picker',
 		folderPicker: 'Could not open the folder picker',
 		unknownSetting: 'This setting cannot be saved.',

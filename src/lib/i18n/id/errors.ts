@@ -72,6 +72,7 @@ export const errors: Messages['errors'] = {
 		background: 'Tugas latar belakang gagal',
 		revealFolder: 'Tidak bisa membuka folder',
 		fullscreen: 'Tidak bisa beralih ke layar penuh',
+		print: 'Tidak bisa membuka dialog cetak',
 		filePicker: 'Tidak bisa membuka pemilih file',
 		folderPicker: 'Tidak bisa membuka pemilih folder',
 		unknownSetting: 'Pengaturan ini tidak bisa disimpan.',

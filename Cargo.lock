@@ -2794,6 +2794,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-store",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

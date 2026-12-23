@@ -183,6 +183,7 @@ export interface IoError {
 		| 'notOpen'
 		| 'badRange'
 		| 'fullscreen'
+		| 'print'
 		| 'filePicker'
 		| 'folderPicker';
 	reason: 'notFound' | 'permissionDenied' | 'diskFull' | 'other';
