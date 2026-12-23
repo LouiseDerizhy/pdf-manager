@@ -48,6 +48,12 @@ export const reader = {
 	exitPresent: 'End presentation (Esc)',
 	fullscreen: 'Full screen (F11)',
 	exitFullscreen: 'Exit full screen (F11)',
+	// Printing
+	print: 'Print… (Ctrl+P)',
+	printPreparing: (done: number, total: number) =>
+		`Preparing pages for printing: ${done} of ${total}`,
+	printCancel: 'Cancel printing',
+	printFailed: (detail: string) => `This PDF could not be prepared for printing. ${detail}`,
 	// Quick actions
 	splitFrom: (n: number) => (n > 1 ? `Split from page ${n}` : 'Split this PDF'),
 	sendToMerge: 'Send to Merge',

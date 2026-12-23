@@ -23,6 +23,13 @@ describe('reader shortcuts', () => {
 		expect(k('Escape', { typing: true })).toEqual({ do: 'escape' });
 	});
 
+	it('maps print, also while typing', () => {
+		expect(k('p', { ctrl: true })).toEqual({ do: 'print' });
+		expect(k('P', { ctrl: true, typing: true })).toEqual({ do: 'print' });
+		expect(k('p')).toBeNull();
+		expect(k('p', { ctrl: true, alt: true })).toBeNull();
+	});
+
 	it('maps find, go to page and zoom', () => {
 		expect(k('F', { ctrl: true })).toEqual({ do: 'find' });
 		expect(k('g', { ctrl: true })).toEqual({ do: 'goto' });

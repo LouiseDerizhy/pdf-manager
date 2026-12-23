@@ -51,6 +51,12 @@ export const reader: Messages['reader'] = {
 	exitPresent: 'Akhiri presentasi (Esc)',
 	fullscreen: 'Layar penuh (F11)',
 	exitFullscreen: 'Keluar dari layar penuh (F11)',
+	// Cetak
+	print: 'Cetak… (Ctrl+P)',
+	printPreparing: (done: number, total: number) =>
+		`Menyiapkan halaman untuk dicetak: ${done} dari ${total}`,
+	printCancel: 'Batalkan cetak',
+	printFailed: (detail: string) => `PDF ini tidak bisa disiapkan untuk dicetak. ${detail}`,
 	// Aksi cepat
 	splitFrom: (n: number) => (n > 1 ? `Pisah mulai halaman ${n}` : 'Pisah PDF ini'),
 	sendToMerge: 'Kirim ke Gabung',
