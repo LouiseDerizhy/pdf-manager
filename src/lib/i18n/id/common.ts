@@ -48,6 +48,7 @@ export const common: Messages['common'] = {
 	saved: (name: string) => `“${name}” tersimpan.`,
 	copied: 'Nama file disalin.',
 	copyFailed: 'Tidak bisa menyalin ke clipboard.',
+	copyText: 'Salin',
 	errorPage: {
 		notFound: 'Halaman tidak ditemukan',
 		notFoundText: 'Halaman ini tidak ada di PDF Manager.',

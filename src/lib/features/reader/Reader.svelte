@@ -10,6 +10,7 @@
 	import {
 		backLayer,
 		Button,
+		contextMenu,
 		Dropzone,
 		IconButton,
 		Menu,
@@ -135,6 +136,22 @@
 			}
 		}
 	}
+
+	// Right-click menu: Print below Copy while a PDF is open.
+	$effect(() => {
+		if (!canPrint || !doc) return;
+		contextMenu.extra = () => [
+			{
+				label: t().reader.printMenu,
+				shortcut: 'Ctrl+P',
+				disabled: !!printing,
+				onselect: () => void print()
+			}
+		];
+		return () => {
+			contextMenu.extra = null;
+		};
+	});
 
 	function cancelPrint() {
 		printAbort?.abort();

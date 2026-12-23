@@ -50,6 +50,7 @@ export const reader = {
 	exitFullscreen: 'Exit full screen (F11)',
 	// Printing
 	print: 'Print… (Ctrl+P)',
+	printMenu: 'Print…',
 	printPreparing: (done: number, total: number) =>
 		`Preparing pages for printing: ${done} of ${total}`,
 	printCancel: 'Cancel printing',

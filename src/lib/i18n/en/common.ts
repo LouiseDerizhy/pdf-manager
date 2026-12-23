@@ -50,6 +50,7 @@ export const common = {
 	saved: (name: string) => `Saved “${name}”.`,
 	copied: 'File names copied.',
 	copyFailed: 'Could not copy to the clipboard.',
+	copyText: 'Copy',
 	errorPage: {
 		notFound: 'Page not found',
 		notFoundText: 'This page does not exist in PDF Manager.',

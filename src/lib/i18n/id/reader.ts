@@ -53,6 +53,7 @@ export const reader: Messages['reader'] = {
 	exitFullscreen: 'Keluar dari layar penuh (F11)',
 	// Cetak
 	print: 'Cetak… (Ctrl+P)',
+	printMenu: 'Cetak…',
 	printPreparing: (done: number, total: number) =>
 		`Menyiapkan halaman untuk dicetak: ${done} dari ${total}`,
 	printCancel: 'Batalkan cetak',
