@@ -10,11 +10,11 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { NAV, SETTINGS_NAV } from '#lib/nav.ts';
-	import { files } from '#lib/platform/index.ts';
+	import { detectPlatform, files } from '#lib/platform/index.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { theme } from '#lib/theme.svelte.ts';
-	import { IconButton, Toast } from '#lib/ui/index.ts';
+	import { contextMenu, ContextMenu, IconButton, Toast, toasts } from '#lib/ui/index.ts';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -49,9 +49,63 @@
 		resolved = theme.resolved();
 	}
 
+	/**
+	 * The webview's own right-click menu (Back, Reload, Save as, Print…) acts on the app's
+	 * page, not on a PDF: printing from it prints the app's screen. The app opens its own
+	 * menu instead: Copy for selected text, plus what the screen adds (the Reader: Print).
+	 * With nothing to offer no menu opens. Text fields keep the webview's menu, for cut,
+	 * copy, paste and spelling; that menu has no Print. Android is left alone: there a
+	 * long press opens the text selection bar, and its WebView cannot print.
+	 */
+	const ownContextMenu = detectPlatform() !== 'android';
+	function oncontextmenu(e: MouseEvent) {
+		if (!ownContextMenu) return;
+		const el = e.target as HTMLElement | null;
+		if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+		e.preventDefault();
+		const text = window.getSelection()?.toString() ?? '';
+		const extra = contextMenu.extra?.() ?? [];
+		const items = [
+			...(text.trim() || extra.length
+				? [
+						{
+							label: t().common.copyText,
+							shortcut: 'Ctrl+C',
+							disabled: !text.trim(),
+							onselect: () => void copyText(text)
+						}
+					]
+				: []),
+			...extra.map((item, i) => (i === 0 ? { ...item, divider: true } : item))
+		];
+		// The menu key and Shift+F10 come without a pointer: open at the focused element.
+		let at = { x: e.clientX, y: e.clientY };
+		if (!at.x && !at.y && el) {
+			const r = el.getBoundingClientRect();
+			at = { x: r.left + Math.min(r.width, 24), y: r.top + Math.min(r.height, 24) };
+		}
+		contextMenu.open(at, items);
+	}
+
+	async function copyText(text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+		} catch {
+			// The selection is still there: the webview's own copy is the fallback.
+			if (!document.execCommand('copy')) toasts.push('error', t().common.copyFailed);
+		}
+	}
+
 	// Ctrl/Cmd + 1..4 switches feature, Ctrl/Cmd + , opens settings.
 	function onkeydown(e: KeyboardEvent) {
-		if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+		if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+		// Ctrl+P (and Ctrl+Shift+P, Chromium's system dialog print) would print the app's
+		// own screen. Only the Reader prints, and it prints the open PDF (its own handler).
+		if (e.key.toLowerCase() === 'p') {
+			e.preventDefault();
+			return;
+		}
+		if (e.shiftKey) return;
 		const item = all.find((n) => n.shortcut === e.key);
 		if (item) {
 			e.preventDefault();
@@ -60,7 +114,7 @@
 	}
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {oncontextmenu} />
 
 <div class="shell" class:immersive={session.immersive}>
 	<nav class="sidebar" aria-label={t().common.mainNav}>
@@ -111,6 +165,7 @@
 </div>
 
 <Toast />
+<ContextMenu />
 
 <style>
 	.shell {

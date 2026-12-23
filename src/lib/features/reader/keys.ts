@@ -15,6 +15,7 @@ export type ReaderAction =
 	| { do: 'tab'; dir: 1 | -1 }
 	| { do: 'closeTab' }
 	| { do: 'present' }
+	| { do: 'print' }
 	| { do: 'fullscreen' };
 
 export interface KeyInput {
@@ -53,6 +54,8 @@ export function readerAction({
 				return { do: 'closeTab' };
 			case 'f':
 				return { do: 'find' };
+			case 'p':
+				return { do: 'print' };
 			case 'g':
 				return shift ? { do: 'findNext', previous: true } : { do: 'goto' };
 			case '=':

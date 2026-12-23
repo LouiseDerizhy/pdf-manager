@@ -14,4 +14,6 @@ export { default as Table } from './Table.svelte';
 export { default as PageHeader } from './PageHeader.svelte';
 export { default as Menu, type MenuItem } from './Menu.svelte';
 export { toasts } from './toasts.svelte.ts';
+export { default as ContextMenu } from './ContextMenu.svelte';
+export { contextMenu, placeMenu, type ContextItem } from './contextMenu.svelte.ts';
 export { backLayer, type BackLayer } from './backLayer.ts';

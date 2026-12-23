@@ -10,6 +10,7 @@
 	import {
 		backLayer,
 		Button,
+		contextMenu,
 		Dropzone,
 		IconButton,
 		Menu,
@@ -33,6 +34,7 @@
 		FolderOpen,
 		Moon,
 		PanelLeft,
+		Printer,
 		Search,
 		X,
 		ZoomIn,
@@ -47,6 +49,7 @@
 	import { readerAction } from './keys.ts';
 	import { marksInRange } from './marks.ts';
 	import { destPage } from './outline.ts';
+	import { clearPrint, printDocument } from './print.ts';
 	import {
 		LAYOUT_OPTIONS,
 		modeOf,
@@ -103,6 +106,57 @@
 			background: css.getPropertyValue('--night-paper').trim(),
 			foreground: css.getPropertyValue('--night-ink').trim()
 		};
+	}
+
+	// ---- print ----------------------------------------------------------------
+	/** Android's WebView cannot print a page (no system print from window.print). */
+	const canPrint = detectPlatform() !== 'android';
+	let printing = $state<{ done: number; total: number } | null>(null);
+	let printAbort: AbortController | null = null;
+
+	async function print() {
+		if (!canPrint || !doc || printing) return;
+		const ctrl = new AbortController();
+		printAbort = ctrl;
+		printing = { done: 0, total: doc.numPages };
+		try {
+			await printDocument(doc, {
+				signal: ctrl.signal,
+				// A page still rendering when the run is cancelled must not bring the note back.
+				onProgress: (done, total) => {
+					if (printAbort === ctrl) printing = { done, total };
+				}
+			});
+		} catch (e) {
+			if (!ctrl.signal.aborted) toasts.push('error', t().reader.printFailed(errorMessage(e)));
+		} finally {
+			if (printAbort === ctrl) {
+				printAbort = null;
+				printing = null;
+			}
+		}
+	}
+
+	// Right-click menu: Print below Copy while a PDF is open.
+	$effect(() => {
+		if (!canPrint || !doc) return;
+		contextMenu.extra = () => [
+			{
+				label: t().reader.printMenu,
+				shortcut: 'Ctrl+P',
+				disabled: !!printing,
+				onselect: () => void print()
+			}
+		];
+		return () => {
+			contextMenu.extra = null;
+		};
+	});
+
+	function cancelPrint() {
+		printAbort?.abort();
+		printAbort = null;
+		printing = null;
 	}
 
 	// ---- find -----------------------------------------------------------------
@@ -162,6 +216,8 @@
 		});
 		return () => {
 			off?.();
+			cancelPrint();
+			clearPrint();
 			release(false);
 			if (session.immersive) void windowFullscreen(false);
 			session.immersive = false;
@@ -174,6 +230,7 @@
 	 * in the loader's small cache (`close` false), so switching back is quick.
 	 */
 	function release(close = true) {
+		cancelPrint();
 		viewer?.destroy();
 		viewer = null;
 		if (current) {
@@ -517,6 +574,7 @@
 			label: full ? t().reader.exitFullscreen : t().reader.fullscreen,
 			onselect: toggleFull
 		},
+		...(canPrint ? [{ label: t().reader.print, onselect: () => void print(), divider: true }] : []),
 		{ label: t().reader.splitFrom(page), onselect: splitHere, divider: true },
 		{ label: t().reader.sendToMerge, onselect: sendToMerge },
 		{ label: t().reader.compressThis, onselect: compressThis }
@@ -689,7 +747,8 @@
 				setZoom('auto');
 				break;
 			case 'escape':
-				if (presenting) void stopPresenting();
+				if (printing) cancelPrint();
+				else if (presenting) void stopPresenting();
 				else if (findOpen) closeFind();
 				else if (overlayOpen) overlayOpen = false;
 				else if (full) toggleFull();
@@ -705,6 +764,10 @@
 			}
 			case 'closeTab':
 				closeDoc();
+				break;
+			case 'print':
+				// Always swallow Ctrl+P: the webview would print the app itself.
+				void print();
 				break;
 			case 'present':
 				if (presenting) void stopPresenting();
@@ -932,6 +995,13 @@
 				<span class="wide-only">
 					<IconButton label={t().reader.openAnother} onclick={pick}><FolderOpen /></IconButton>
 				</span>
+				{#if canPrint}
+					<span class="wide-only">
+						<IconButton label={t().reader.print} disabled={!!printing} onclick={() => void print()}>
+							<Printer />
+						</IconButton>
+					</span>
+				{/if}
 				<Menu label={t().reader.more} items={moreItems}><Ellipsis /></Menu>
 				<IconButton label={t().reader.closeDoc} onclick={closeDoc}><X /></IconButton>
 			</div>
@@ -1058,6 +1128,13 @@
 					<IconButton label={t().reader.exitPresent} onclick={() => void stopPresenting()}>
 						<X />
 					</IconButton>
+				</div>
+			{/if}
+			{#if printing}
+				<div class="printing" role="status">
+					<Printer size={16} aria-hidden="true" />
+					<span>{t().reader.printPreparing(printing.done, printing.total)}</span>
+					<Button variant="ghost" size="sm" onclick={cancelPrint}>{t().reader.printCancel}</Button>
 				</div>
 			{/if}
 		</div>
@@ -1480,6 +1557,24 @@
 	.reader.presenting.idle,
 	.reader.presenting.idle .stage {
 		cursor: none;
+	}
+	.printing {
+		position: absolute;
+		bottom: var(--space-4);
+		left: 50%;
+		z-index: 5;
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		max-width: calc(100% - var(--space-6));
+		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+		transform: translateX(-50%);
+		border: var(--border-w) solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--bg);
+		color: var(--fg);
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
 	}
 	.present-ui {
 		position: absolute;
