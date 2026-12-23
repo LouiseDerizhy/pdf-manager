@@ -98,6 +98,18 @@ pnpm tauri android dev         # setelah fase Android spike
 - `PROGRESS.md` diperbarui: apa yang selesai, apa yang tertunda, keputusan dan alasannya.
 - Commit kecil dengan pesan konvensional (`feat(split): ...`, `fix(merge): ...`, `test(core): ...`).
 
+## Build release
+
+1. Naikkan versi di `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `crates/pdf-core/Cargo.toml` (lalu `cargo update -w`), di branch `chore/release-X.Y.Z`. `versionCode` Android dihitung Tauri dari versi.
+2. Build: `pnpm tauri build` (MSI + NSIS, ditandatangani) dan `pnpm tauri android build --apk --target aarch64` (ditandatangani, cek dengan `apksigner verify`).
+3. **Pindahkan hasil build ke `/dist-release`** (di-gitignore) dengan nama:
+   - `PDF-Manager_X.Y.Z_x64.msi` ← `target/release/bundle/msi/PDF Manager_X.Y.Z_x64_en-US.msi`
+   - `PDF-Manager_X.Y.Z_x64-setup.exe` ← `target/release/bundle/nsis/PDF Manager_X.Y.Z_x64-setup.exe`
+   - `PDF-Manager_X.Y.Z_android-arm64.apk` ← `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
+   - `SHA256SUMS-X.Y.Z.txt`: `sha256sum -b` ketiga file di atas (cek dengan `sha256sum -c`).
+4. **Hapus release sebelumnya dari `/dist-release`**: hanya file versi yang baru dibuat yang tersisa.
+5. Catat versi di `PROGRESS.md`, commit `chore(release): X.Y.Z`. Tag `vX.Y.Z` dan push hanya jika user meminta.
+
 ## Fixtures
 
 - `crates/pdf-core/tests/fixtures/generated/` dibuat oleh helper test (lopdf) — deterministik, boleh di-commit.
