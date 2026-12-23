@@ -1,7 +1,8 @@
 // Printing from the Reader. The webview can only print its own page, so the PDF's pages
 // are rendered to images in a print-only container that hides the app on paper, then
-// the system print dialog opens on it (window.print: WebView2 and WebKitGTK print the
-// page; on macOS Tauri routes it to WKWebView's print operation). Android's WebView
+// the print dialog opens on it. In the app that is the system's own dialog (Rust
+// `print_page`: on Windows WebView2's ShowPrintUI with the Windows Print dialog, not
+// the Edge print preview); in a plain browser it is window.print(). Android's WebView
 // cannot print a page, so the Reader offers no print there.
 import { AnnotationMode, type PDFDocumentProxy } from 'pdfjs-dist';
 
@@ -82,6 +83,8 @@ export interface PrintOptions {
 	signal: AbortSignal;
 	/** Pages ready so far. */
 	onProgress(done: number, total: number): void;
+	/** Opens the print dialog on the page once the pages are ready. */
+	openDialog(): unknown;
 }
 
 /**
@@ -89,7 +92,10 @@ export interface PrintOptions {
  * dialog is open or done (the webview decides); rejects with an AbortError if
  * `signal` is aborted while the pages are rendered.
  */
-export async function printDocument(doc: PDFDocumentProxy, { signal, onProgress }: PrintOptions) {
+export async function printDocument(
+	doc: PDFDocumentProxy,
+	{ signal, onProgress, openDialog }: PrintOptions
+) {
 	clearPrint();
 	const total = doc.numPages;
 	const sizes: Size[] = [];
@@ -166,9 +172,8 @@ export async function printDocument(doc: PDFDocumentProxy, { signal, onProgress 
 	document.head.append(style);
 	document.body.append(root);
 	sheets = run;
-	// Chromium returns from print() when the dialog closes and then fires afterprint.
-	// macOS prints through an IPC call, so the container stays until the next print or
-	// until the Reader closes (clearPrint).
-	window.addEventListener('afterprint', () => sheets === run && clearPrint(), { once: true });
-	await (window.print() as unknown);
+	// The system dialog opens without blocking and prints after it closes, so the
+	// container stays until the next print or until the Reader closes (clearPrint). Only
+	// the browser's window.print() is followed by afterprint once printing is over.
+	await openDialog();
 }

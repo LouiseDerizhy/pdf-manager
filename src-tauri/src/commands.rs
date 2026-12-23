@@ -367,6 +367,56 @@ pub fn set_fullscreen<R: Runtime>(window: tauri::WebviewWindow<R>, on: bool) -> 
     Ok(())
 }
 
+/// Open the print dialog on the page as it prints (the Reader has put the PDF's pages
+/// there). Windows: the system Print dialog, through WebView2, instead of the Edge
+/// print preview, so printers show their real state. macOS and Linux: the webview's
+/// print, which is the system dialog there. Phones cannot print a page.
+/// Async: a sync command runs on the main thread, which `with_webview` needs free.
+#[tauri::command]
+pub async fn print_page<R: Runtime>(window: tauri::WebviewWindow<R>) -> CmdResult<()> {
+    #[cfg(windows)]
+    return print_windows(&window);
+    #[cfg(all(desktop, not(windows)))]
+    return window
+        .print()
+        .map_err(|e| AppError::io_msg(IoCode::Print, e));
+    #[cfg(mobile)]
+    {
+        let _ = window;
+        Err(AppError::io_msg(
+            IoCode::Print,
+            "printing is not available on this device",
+        ))
+    }
+}
+
+#[cfg(windows)]
+fn print_windows<R: Runtime>(window: &tauri::WebviewWindow<R>) -> CmdResult<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM, ICoreWebView2_16,
+    };
+    use windows_core::Interface;
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .with_webview(move |webview| {
+            // SAFETY: COM calls on the webview's own thread, which runs this closure.
+            let shown = unsafe {
+                webview
+                    .controller()
+                    .CoreWebView2()
+                    .and_then(|core| core.cast::<ICoreWebView2_16>())
+                    .and_then(|core| core.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM))
+            };
+            let _ = tx.send(shown.map_err(|e| e.message()));
+        })
+        .map_err(|e| AppError::io_msg(IoCode::Print, e))?;
+    // The dialog opens without blocking: the answer comes back at once.
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .map_err(|e| AppError::io_msg(IoCode::Print, e))?
+        .map_err(|e| AppError::io_msg(IoCode::Print, e))
+}
+
 // ---- compress ------------------------------------------------------------------------
 
 /// What a PDF holds before compressing (images, resolution, extras). Read-only.

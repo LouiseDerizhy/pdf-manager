@@ -114,6 +114,13 @@
 	let printing = $state<{ done: number; total: number } | null>(null);
 	let printAbort: AbortController | null = null;
 
+	/** In the app: the system print dialog (Rust), not the webview's print preview. */
+	const systemPrint = detectPlatform() === 'desktop';
+	function browserPrint() {
+		window.addEventListener('afterprint', clearPrint, { once: true });
+		window.print();
+	}
+
 	async function print() {
 		if (!canPrint || !doc || printing) return;
 		const ctrl = new AbortController();
@@ -125,6 +132,15 @@
 				// A page still rendering when the run is cancelled must not bring the note back.
 				onProgress: (done, total) => {
 					if (printAbort === ctrl) printing = { done, total };
+				},
+				openDialog: async () => {
+					// The dialog freezes the page as it was last drawn: take the progress note
+					// away and let that frame paint first, so it does not sit behind the dialog.
+					if (printAbort === ctrl) printing = null;
+					await tick();
+					await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+					if (ctrl.signal.aborted) return;
+					await (systemPrint ? cmd.printPage() : browserPrint());
 				}
 			});
 		} catch (e) {

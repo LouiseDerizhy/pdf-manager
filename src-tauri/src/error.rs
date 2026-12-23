@@ -26,6 +26,8 @@ pub enum IoCode {
     BadRange,
     #[cfg_attr(mobile, allow(dead_code))]
     Fullscreen,
+    #[cfg_attr(mobile, allow(dead_code))]
+    Print,
     // Only the Android file gateway uses the system pickers through a plugin call.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     FilePicker,
@@ -45,6 +47,7 @@ impl IoCode {
             IoCode::FilePicker => "open the file picker",
             IoCode::FolderPicker => "open the folder picker",
             IoCode::Background => "finish the background task",
+            IoCode::Print => "open the print dialog",
             _ => "complete the request",
         }
     }
