@@ -7,7 +7,7 @@
     <style name="Theme.pdf_manager" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/splash_bg</item>
         <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_page</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_page_animated</item>
         <!-- The app name at the bottom centre, 60 dp above the edge. -->
         <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
     </style>

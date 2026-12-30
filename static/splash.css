@@ -28,8 +28,9 @@
 }
 /*
  * Placed like the Android 12+ system splash it takes over from: the page mark in the
- * middle (a 128 dp box, drawable/splash_page.xml) and the wordmark at the bottom centre,
- * 60 dp above the edge (drawable/splash_branding.xml).
+ * middle (a 128 dp box, drawable/splash_page.xml) and the wordmark in a 200 x 80 dp box
+ * at the bottom centre, 60 dp above the edge (drawable/splash_branding.xml; Android
+ * stretches the image to that box, so both are generated at exactly that size).
  */
 #splash .mark,
 #splash .wordmark {

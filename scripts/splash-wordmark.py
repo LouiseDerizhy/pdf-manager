@@ -25,7 +25,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FONT = ROOT / "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"
 TEXT = "PDF Manager"
 SIZE = 20  # px in the web splash, dp on Android
-BOX_TOP, BOX_BOTTOM = 900, 300  # font units above / below the baseline that the box spans
+# Android 12+ shows the branding image as the background of a 200 x 80 dp view and
+# stretches it to fill (SplashScreenView), so the image must be exactly that size, with
+# the text centred in it. The web splash uses the same box.
+BOX_W, BOX_H = 200, 80
 
 font = TTFont(FONT)
 upem = font["head"].unitsPerEm
@@ -41,16 +44,21 @@ hb.shape(hbfont, hb_buf, {"kern": True, "liga": True})
 
 glyphs = font.getGlyphSet()
 order = font.getGlyphOrder()
+scale = SIZE / upem
+width, height = round(BOX_W / scale), round(BOX_H / scale)  # the box in font units
+advance = sum(pos.x_advance for pos in hb_buf.glyph_positions)
+# Centred: horizontally by the advance, vertically by the capitals (optical centre).
+cap = font["OS/2"].sCapHeight
+left, baseline = (width - advance) / 2, (height + cap) / 2
+
 pen = SVGPathPen(glyphs, lambda v: f"{v:.0f}" if float(v).is_integer() else f"{v:.1f}")
-x = 0
+x = left
 for info, pos in zip(hb_buf.glyph_infos, hb_buf.glyph_positions):
-    # Font units, y down, baseline at BOX_TOP.
-    glyphs[order[info.codepoint]].draw(TransformPen(pen, (1, 0, 0, -1, x + pos.x_offset, BOX_TOP - pos.y_offset)))
+    # Font units, y down.
+    glyphs[order[info.codepoint]].draw(TransformPen(pen, (1, 0, 0, -1, x + pos.x_offset, baseline - pos.y_offset)))
     x += pos.x_advance
 d = pen.getCommands()
-width, height = x, BOX_TOP + BOX_BOTTOM
-scale = SIZE / upem
-w_dp, h_dp = round(width * scale, 2), round(height * scale, 2)
+w_dp, h_dp = BOX_W, BOX_H
 
 # Web: inline SVG, sized in CSS (static/splash.css) from the same numbers.
 html = ROOT / "src/app.html"
@@ -81,4 +89,4 @@ html.write_text(text)
 </vector>
 """
 )
-print(f"wordmark {w_dp} x {h_dp} dp, {len(d)} bytes of path")
+print(f"wordmark box {w_dp} x {h_dp} dp, text {advance * scale:.1f} dp wide, {len(d)} bytes of path")
