@@ -1,17 +1,14 @@
 /*
  * Launch screen, shown from the first paint until the app has mounted (see
  * src/lib/splash.ts). It loads before app.css, so the colours mirror its tokens
- * (--bg, --fg, --muted) and its theme rules; keep them in step.
+ * (--bg, --fg) and its theme rules; keep them in step.
  */
 #splash {
 	--splash-bg: #ffffff;
 	--splash-fg: #000000;
-	--splash-fold: #6b6b6b;
 	position: fixed;
 	inset: 0;
 	z-index: 2147483647;
-	display: grid;
-	place-items: center;
 	background: var(--splash-bg);
 	transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
 }
@@ -19,61 +16,71 @@
 	:root:not([data-theme='light']) #splash {
 		--splash-bg: #000000;
 		--splash-fg: #ffffff;
-		--splash-fold: #9e9e9e;
 	}
 }
 :root[data-theme='dark'] #splash {
 	--splash-bg: #000000;
 	--splash-fg: #ffffff;
-	--splash-fold: #9e9e9e;
 }
 #splash.out {
 	opacity: 0;
 	pointer-events: none;
 }
-/* Same size as the Android 12+ system splash icon (120 dp tall), so the hand-over is still. */
-#splash svg {
+/*
+ * Placed like the Android 12+ system splash it takes over from: the page mark in the
+ * middle (a 128 dp box, drawable/splash_page.xml) and the wordmark at the bottom centre,
+ * 60 dp above the edge (drawable/splash_branding.xml).
+ */
+#splash .mark,
+#splash .wordmark {
+	position: absolute;
+	left: 50%;
 	display: block;
-	height: 120px;
-	width: auto;
 }
-#splash .page {
+#splash .mark {
+	top: 50%;
+	width: 128px;
+	height: 128px;
+	transform: translate(-50%, -50%);
+	fill: none;
+	stroke: var(--splash-fg);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#splash .wordmark {
+	bottom: 60px;
+	transform: translateX(-50%);
 	fill: var(--splash-fg);
-}
-#splash .fold {
-	fill: var(--splash-fold);
-}
-#splash .line {
-	fill: var(--splash-bg);
 }
 /*
  * The page being typeset: it starts as the icon shows it (the Android splash hands
- * over with the lines in place), then its three lines are reset and set again, left
- * to right, one after another, for as long as the start-up takes.
+ * over with the lines in place), then its lines are taken back and set again, left to
+ * right, one after another, for as long as the start-up takes.
  */
 @media (prefers-reduced-motion: no-preference) {
 	#splash .line {
-		transform-box: fill-box;
-		transform-origin: left center;
+		stroke-dasharray: 1 2;
 		animation: splash-set 1800ms cubic-bezier(0.2, 0, 0, 1) 300ms infinite both;
 	}
-	#splash .line:nth-of-type(2) {
+	#splash .line:nth-of-type(4) {
 		animation-delay: 420ms;
 	}
-	#splash .line:nth-of-type(3) {
+	#splash .line:nth-of-type(5) {
 		animation-delay: 540ms;
 	}
 }
 @keyframes splash-set {
 	0%,
 	15% {
-		transform: scaleX(1);
+		stroke-dashoffset: 0;
 	}
+	/* Past the start, so not even the round cap of an empty dash is left. */
 	35% {
-		transform: scaleX(0);
+		stroke-dashoffset: 1.05;
 	}
 	70%,
 	100% {
-		transform: scaleX(1);
+		stroke-dashoffset: 0;
 	}
 }

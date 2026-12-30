@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!--
-      Android 12+: the system splash shows the page mark on the theme background
+      Android 12+: the system splash shows the page mark and the app name on the theme background
       (white, or black in dark mode) instead of the launcher icon in a circle. The web
       launch screen (static/splash.css) takes over with the same mark at the same size.
     -->
@@ -8,5 +8,7 @@
         <item name="android:windowBackground">@color/splash_bg</item>
         <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_page</item>
+        <!-- The app name at the bottom centre, 60 dp above the edge. -->
+        <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
     </style>
 </resources>

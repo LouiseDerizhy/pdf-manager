@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launch screen in dark mode; same values as the dark bg, fg and muted tokens in src/app.css. -->
+    <!-- Launch screen in dark mode; same values as the dark bg and fg tokens in src/app.css. -->
     <color name="splash_bg">#FF000000</color>
     <color name="splash_fg">#FFFFFFFF</color>
-    <color name="splash_fold">#FF9E9E9E</color>
 </resources>

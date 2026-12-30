@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Android 12+ system splash icon: the app's page mark, drawn like the web launch
-  screen (static/splash.css) so the hand-over to the WebView is still. 288 dp canvas
-  with the page 120 dp tall in the middle, inside the 192 dp circle the system keeps.
-  Path coordinates are those of src-tauri/icons/icon.png (512 px).
+  Android 12+ system splash icon: Lucide's file-text (ISC), drawn like the web launch
+  screen (src/app.html, static/splash.css) so the hand-over to the WebView is still.
+  288 dp canvas with the 24-unit icon in a 128 dp box in the middle, inside the 192 dp
+  circle the system keeps. Stroke 2 units, round caps and joins, as Lucide draws it.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp"
@@ -11,14 +11,27 @@
     android:viewportWidth="288"
     android:viewportHeight="288">
     <group
-        android:scaleX="0.384615"
-        android:scaleY="0.384615"
-        android:translateX="41.69"
-        android:translateY="45.54">
-        <path android:fillColor="@color/splash_fg" android:pathData="M156,100H296L376,180V412H156Z" />
-        <path android:fillColor="@color/splash_fold" android:pathData="M296,100L376,180H296Z" />
-        <path android:fillColor="@color/splash_bg" android:pathData="M192,260h148v18h-148z" />
-        <path android:fillColor="@color/splash_bg" android:pathData="M192,308h148v18h-148z" />
-        <path android:fillColor="@color/splash_bg" android:pathData="M192,356h100v18h-100z" />
+        android:scaleX="5.333333"
+        android:scaleY="5.333333"
+        android:translateX="80"
+        android:translateY="80">
+        <path
+            android:pathData="M6,22a2,2 0,0 1,-2,-2V4a2,2 0,0 1,2,-2h8a2.4,2.4 0,0 1,1.704,0.706l3.588,3.588A2.4,2.4 0,0 1,20,8v12a2,2 0,0 1,-2,2z"
+            android:strokeColor="@color/splash_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M14,2v5a1,1 0,0 0,1,1h5"
+            android:strokeColor="@color/splash_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M8,9h2M8,13h8M8,17h8"
+            android:strokeColor="@color/splash_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
     </group>
 </vector>
