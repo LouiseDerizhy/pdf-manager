@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hideSplash } from './splash.ts';
+import { hideSplash, revealApp } from './splash.ts';
+
+const showMainWindow = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ipc/commands.ts', () => ({ showMainWindow }));
 
 function setup(reduced: boolean) {
 	document.body.innerHTML = '<div id="splash"></div><main>app</main>';
@@ -42,5 +45,42 @@ describe('hideSplash', () => {
 		vi.advanceTimersByTime(400);
 		expect(document.getElementById('splash')).toBeNull();
 		expect(() => hideSplash()).not.toThrow();
+	});
+});
+
+describe('revealApp', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		showMainWindow.mockClear();
+		delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+	});
+
+	it('on desktop shows the hidden window, then fades the splash', () => {
+		setup(false);
+		(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+		revealApp();
+		expect(showMainWindow).toHaveBeenCalledOnce();
+		vi.advanceTimersByTime(16 + 180);
+		expect(document.getElementById('splash')).toBeNull();
+	});
+
+	it('in the browser only fades the splash', () => {
+		setup(false);
+		revealApp();
+		expect(showMainWindow).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(16 + 180);
+		expect(document.getElementById('splash')).toBeNull();
+	});
+
+	it('a failed show does not stop the splash from going', async () => {
+		setup(false);
+		(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+		showMainWindow.mockImplementationOnce(() => Promise.reject(new Error('no window')));
+		revealApp();
+		await Promise.resolve();
+		vi.advanceTimersByTime(16 + 180);
+		expect(document.getElementById('splash')).toBeNull();
 	});
 });

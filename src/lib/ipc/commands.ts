@@ -47,6 +47,8 @@ export const revealFile = (file: FileRef) => invoke<void>('reveal_file', { file 
 export const setFullscreen = (on: boolean) => invoke<void>('set_fullscreen', { on });
 /** The system print dialog on the page as it prints (desktop). */
 export const printPage = () => invoke<void>('print_page');
+/** Desktop: the main window starts hidden and is shown once the app has mounted. */
+export const showMainWindow = () => invoke<void>('show_main_window');
 
 export interface SplitGroupsArgs {
 	input: FileRef;

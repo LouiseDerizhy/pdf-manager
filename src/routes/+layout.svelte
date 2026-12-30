@@ -13,7 +13,7 @@
 	import { detectPlatform, files } from '#lib/platform/index.ts';
 	import { prefs } from '#lib/prefs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { hideSplash } from '#lib/splash.ts';
+	import { revealApp } from '#lib/splash.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 	import { contextMenu, ContextMenu, IconButton, Toast, toasts } from '#lib/ui/index.ts';
 
@@ -27,7 +27,7 @@
 		void prefs.load();
 		theme.apply();
 		i18n.apply();
-		hideSplash();
+		revealApp();
 		resolved = theme.resolved();
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => (resolved = theme.resolved());

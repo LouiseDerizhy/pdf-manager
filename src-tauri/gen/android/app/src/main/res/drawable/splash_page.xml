@@ -28,6 +28,7 @@
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
+            android:name="lines"
             android:pathData="M8,9h2M8,13h8M8,17h8"
             android:strokeColor="@color/splash_fg"
             android:strokeWidth="2"

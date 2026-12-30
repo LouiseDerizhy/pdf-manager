@@ -8,6 +8,7 @@ mod jobs;
 mod launch;
 mod prefs;
 mod reader;
+mod window;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -40,6 +41,11 @@ pub fn run() {
         .manage(queued)
         .manage(jobs::Jobs::default())
         .manage(reader::Readers::default())
+        .setup(|_app| {
+            #[cfg(desktop)]
+            window::prepare(_app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::pick_pdfs,
             commands::describe_paths,
@@ -67,6 +73,7 @@ pub fn run() {
             reader::close_reader,
             prefs::prefs_get,
             prefs::prefs_set,
+            window::show_main_window,
         ])
         .build(tauri::generate_context!())
         .expect("error while building PDF Manager")

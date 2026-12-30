@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The splash icon (drawable/splash_page.xml) as an animated-vector. Android draws a
+  plain vector icon into a small bitmap (108 dp) and enlarges it to the 192 dp icon
+  view, which made the lines look blurred and thick; an animatable icon is drawn as a
+  vector at full size instead (SplashscreenIconDrawableFactory). The one animation
+  changes nothing and takes 1 ms, so the system does not keep the splash up for it.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/splash_page">
+    <target android:name="lines">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="1"
+                android:propertyName="strokeAlpha"
+                android:valueFrom="1"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>
