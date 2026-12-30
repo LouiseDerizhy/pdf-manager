@@ -7,4 +7,8 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Launch screen (drawable/splash_page.xml); same values as the bg, fg and muted tokens in src/app.css. -->
+    <color name="splash_bg">#FFFFFFFF</color>
+    <color name="splash_fg">#FF000000</color>
+    <color name="splash_fold">#FF6B6B6B</color>
 </resources>

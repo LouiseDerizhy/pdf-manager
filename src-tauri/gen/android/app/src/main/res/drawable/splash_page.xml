@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ system splash icon: the app's page mark, drawn like the web launch
+  screen (static/splash.css) so the hand-over to the WebView is still. 288 dp canvas
+  with the page 120 dp tall in the middle, inside the 192 dp circle the system keeps.
+  Path coordinates are those of src-tauri/icons/icon.png (512 px).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:scaleX="0.384615"
+        android:scaleY="0.384615"
+        android:translateX="41.69"
+        android:translateY="45.54">
+        <path android:fillColor="@color/splash_fg" android:pathData="M156,100H296L376,180V412H156Z" />
+        <path android:fillColor="@color/splash_fold" android:pathData="M296,100L376,180H296Z" />
+        <path android:fillColor="@color/splash_bg" android:pathData="M192,260h148v18h-148z" />
+        <path android:fillColor="@color/splash_bg" android:pathData="M192,308h148v18h-148z" />
+        <path android:fillColor="@color/splash_bg" android:pathData="M192,356h100v18h-100z" />
+    </group>
+</vector>

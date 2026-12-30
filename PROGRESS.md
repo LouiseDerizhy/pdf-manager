@@ -6,6 +6,20 @@
 
 ## Done
 
+### Splash screen (2026-12-30)
+
+Permintaan user, di luar SPEC.
+
+- **Layar pembuka web** (semua platform): `src/app.html` memuat tanda halaman dari ikon app (SVG, tinggi 120 px, di tengah), dengan gaya dari `static/splash.css`. File ini dimuat sebelum `app.css`, jadi warnanya menyalin token `--bg`, `--fg`, `--muted` dan aturan tema (sistem, atau `data-theme` dari `theme-init.js`). Tiga garis teksnya diketik ulang dari kiri ke kanan selama app memuat. Animasi dimulai dari garis lengkap, sama seperti ikon, dan diam kalau `prefers-reduced-motion`.
+- **Tidak ada waktu tampil minimum**: `src/lib/splash.ts` (`hideSplash`) memudarkan splash 180 ms setelah layout di-mount (frame berikutnya), atau langsung menghapusnya kalau gerakan dikurangi. `+error.svelte` juga memanggilnya. `static/splash.js` adalah pengaman: splash dibuang setelah 10 detik kalau app tidak pernah mount, supaya error tidak tertutup. Build produksi: splash hilang ±0,3 detik setelah halaman dibuka.
+- **Splash sistem Android 12+**: `values-v31/themes.xml` dan `values-night-v31/themes.xml` (qualifier `night` mengalahkan `v31`, jadi keduanya perlu) memakai `windowSplashScreenBackground` = `splash_bg` dan `windowSplashScreenAnimatedIcon` = `drawable/splash_page.xml`, tanda halaman yang sama (kanvas 288 dp, halaman 120 dp di tengah, di dalam lingkaran 192 dp). Warna `splash_bg`, `splash_fg`, `splash_fold` ada di `values/colors.xml` dan `values-night/colors.xml`. Peralihan dari splash sistem ke WebView tidak berpindah ukuran.
+- Test: `splash.test.ts` (3, jsdom). Dicek dengan Playwright: terang, gelap, 390 px, reduced motion, build produksi. Drawable Android dirender ulang sebagai SVG untuk memeriksa posisi dan ukuran.
+- **Belum diuji di perangkat**: APK tidak bisa di-build di lingkungan ini (tidak ada Android SDK). XML hanya divalidasi sintaksnya.
+- Batasan yang diketahui:
+  - Splash sistem Android mengikuti mode gelap *sistem*. Kalau user memilih tema app yang berbeda di Settings, splash sistem dan splash web berbeda warna sesaat.
+  - Android 7–11 (minSdk 24) tidak punya splash sistem: yang tampil latar polos, lalu splash web.
+  - Posisi vertikal bisa bergeser beberapa dp saat peralihan, karena WebView di-padding sebesar status bar dan navigation bar (`MainActivity.kt`), sedangkan splash sistem berada di tengah layar penuh.
+
 ### Dialog Print sistem Windows (2026-12-24)
 
 - **Versi 0.2.1** (2026-12-24): rilis patch di atas 0.2.0, berisi PR #6 (dialog Print sistem Windows di bawah). `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 2001 (> 2000). Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.2.0 dihapus), `SHA256SUMS-0.2.1.txt` dicek. Smoke test exe rilis: Ctrl+P membuka dialog "Print" Windows (`#32770`), setelah ditutup 8 lembar cetak tetap ada, tanpa error. Belum diuji: cetak sampai kertas, APK di perangkat.

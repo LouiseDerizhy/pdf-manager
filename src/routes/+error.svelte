@@ -5,7 +5,12 @@
 	import { page } from '$app/state';
 	import { reportText } from '#lib/errors/report.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
+	import { hideSplash } from '#lib/splash.ts';
 	import { Button, toasts } from '#lib/ui/index.ts';
+	import { onMount } from 'svelte';
+
+	// The layout may not have mounted (it is what failed): never leave the error covered.
+	onMount(() => hideSplash());
 
 	const m = $derived(t().common.errorPage);
 	const missing = $derived(page.status === 404);
