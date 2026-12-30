@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ system splash icon: Lucide's file-text (ISC), drawn like the web launch
+  screen (src/app.html, static/splash.css) so the hand-over to the WebView is still.
+  288 dp canvas with the 24-unit icon in a 128 dp box in the middle, inside the 192 dp
+  circle the system keeps. Stroke 2 units, round caps and joins, as Lucide draws it.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:scaleX="5.333333"
+        android:scaleY="5.333333"
+        android:translateX="80"
+        android:translateY="80">
+        <path
+            android:pathData="M6,22a2,2 0,0 1,-2,-2V4a2,2 0,0 1,2,-2h8a2.4,2.4 0,0 1,1.704,0.706l3.588,3.588A2.4,2.4 0,0 1,20,8v12a2,2 0,0 1,-2,2z"
+            android:strokeColor="@color/splash_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M14,2v5a1,1 0,0 0,1,1h5"
+            android:strokeColor="@color/splash_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M8,9h2M8,13h8M8,17h8"
+            android:strokeColor="@color/splash_fg"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

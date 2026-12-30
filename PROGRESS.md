@@ -6,6 +6,29 @@
 
 ## Done
 
+### Splash screen (2026-12-30)
+
+Permintaan user, di luar SPEC. Gayanya mengikuti referensi dari user: ikon garis di tengah, nama app tebal di tengah bawah, latar hitam atau putih.
+
+- **Layar pembuka web** (semua platform), di `src/app.html`:
+  - Ikon Lucide `file-text` (ISC, sudah jadi dependency) sebagai SVG garis: kotak 128 px tepat di tengah, stroke 2, ujung dan sudut membulat. Garis teksnya ditulis kiri ke kanan.
+  - Wordmark "PDF Manager" sebagai path vektor: Archivo 600 (instance default font app), 20 px, tengah bawah, 60 px dari tepi. Dibuat oleh `scripts/splash-wordmark.py` (fonttools + uharfbuzz, sekali pakai, bukan dependency proyek), yang juga menulis drawable Android-nya. Path dipakai supaya splash tidak menunggu font dan supaya Android bisa memakainya sebagai gambar.
+  - Gaya di `static/splash.css`, yang dimuat sebelum `app.css`, jadi warnanya menyalin token `--bg`, `--fg` dan aturan tema (sistem, atau `data-theme` dari `theme-init.js`).
+  - Selama app memuat, garis teks ditarik mundur lalu diketik ulang dari kiri, satu per satu (stroke-dash). Animasi dimulai dari garis lengkap, sama seperti splash sistem, dan diam kalau `prefers-reduced-motion`.
+- **Tidak ada waktu tampil minimum**: `src/lib/splash.ts` (`hideSplash`) memudarkan splash 180 ms setelah layout di-mount (frame berikutnya), atau langsung menghapusnya kalau gerakan dikurangi. `+error.svelte` juga memanggilnya. `static/splash.js` adalah pengaman: splash dibuang setelah 10 detik kalau app tidak pernah mount, supaya error tidak tertutup.
+- **Splash sistem Android 12+**: `values-v31/themes.xml` dan `values-night-v31/themes.xml` (qualifier `night` mengalahkan `v31`, jadi keduanya perlu) memakai:
+  - `windowSplashScreenBackground` = `splash_bg`;
+  - `windowSplashScreenAnimatedIcon` = `drawable/splash_page.xml` (ikon yang sama, kotak 128 dp di kanvas 288 dp, di dalam lingkaran 192 dp);
+  - `windowSplashScreenBrandingImage` = `drawable/splash_branding.xml` (wordmark yang sama). Sistem meletakkannya di tengah bawah dengan margin 60 dp (`splash_screen_view.xml` di AOSP).
+
+  Warna `splash_bg` dan `splash_fg` ada di `values/colors.xml` dan `values-night/colors.xml`.
+- Test: `splash.test.ts` (3, jsdom). Dicek dengan Playwright: terang, gelap, 360 px, frame-frame animasi, reduced motion, build produksi. Drawable Android dirender ulang sebagai SVG dari angkanya sendiri dan identik dengan splash web.
+- **Belum diuji di perangkat**: APK tidak bisa di-build di lingkungan ini (tidak ada Android SDK). XML hanya divalidasi sintaksnya.
+- Batasan yang diketahui:
+  - Splash sistem Android mengikuti mode gelap *sistem*. Kalau user memilih tema app yang berbeda di Settings, splash sistem dan splash web berbeda warna sesaat.
+  - Android 7–11 (minSdk 24) tidak punya splash sistem: yang tampil latar polos, lalu splash web.
+  - Di WebView, konten diberi padding sebesar status bar dan navigation bar (`MainActivity.kt`), sedangkan splash sistem memakai layar penuh. Saat peralihan, wordmark bisa naik setinggi navigation bar (±24–48 dp), dan ikon bergeser beberapa dp.
+
 ### Dialog Print sistem Windows (2026-12-24)
 
 - **Versi 0.2.1** (2026-12-24): rilis patch di atas 0.2.0, berisi PR #6 (dialog Print sistem Windows di bawah). `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 2001 (> 2000). Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.2.0 dihapus), `SHA256SUMS-0.2.1.txt` dicek. Smoke test exe rilis: Ctrl+P membuka dialog "Print" Windows (`#32770`), setelah ditutup 8 lembar cetak tetap ada, tanpa error. Belum diuji: cetak sampai kertas, APK di perangkat.
