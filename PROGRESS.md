@@ -8,6 +8,8 @@
 
 ### Splash screen (2026-12-30)
 
+- **Versi 0.3.0** (2026-12-30): rilis minor (fitur baru) di atas 0.2.1, berisi PR #8 (splash screen di bawah). `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 3000 (> 2001). Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.2.1 dihapus), `SHA256SUMS-0.3.0.txt` dicek. Smoke test exe rilis (WebView2 + CDP): splash hilang setelah app tampil, tanpa error konsol. Belum diuji: pemasangan installer dan APK di perangkat.
+
 Permintaan user, di luar SPEC. Gayanya mengikuti referensi dari user: ikon garis di tengah, nama app tebal di tengah bawah, latar hitam atau putih.
 
 - **Layar pembuka web** (semua platform), di `src/app.html`:
@@ -23,7 +25,7 @@ Permintaan user, di luar SPEC. Gayanya mengikuti referensi dari user: ikon garis
 
   Warna `splash_bg` dan `splash_fg` ada di `values/colors.xml` dan `values-night/colors.xml`.
 - Test: `splash.test.ts` (3, jsdom). Dicek dengan Playwright: terang, gelap, 360 px, frame-frame animasi, reduced motion, build produksi. Drawable Android dirender ulang sebagai SVG dari angkanya sendiri dan identik dengan splash web.
-- **Belum diuji di perangkat**: APK tidak bisa di-build di lingkungan ini (tidak ada Android SDK). XML hanya divalidasi sintaksnya.
+- **Belum diuji di perangkat**: saat fitur dibuat APK tidak bisa di-build (tidak ada Android SDK); APK rilis 0.3.0 berhasil di-build dengan resource ini, tampilannya di perangkat belum dilihat.
 - Batasan yang diketahui:
   - Splash sistem Android mengikuti mode gelap *sistem*. Kalau user memilih tema app yang berbeda di Settings, splash sistem dan splash web berbeda warna sesaat.
   - Android 7–11 (minSdk 24) tidak punya splash sistem: yang tampil latar polos, lalu splash web.
