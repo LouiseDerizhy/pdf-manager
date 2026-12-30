@@ -2769,7 +2769,7 @@ dependencies = [
 
 [[package]]
 name = "pdf-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hayro",
  "image",
@@ -2782,7 +2782,7 @@ dependencies = [
 
 [[package]]
 name = "pdf-manager"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "pdf-core",
  "serde",
