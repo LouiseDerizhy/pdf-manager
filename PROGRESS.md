@@ -8,6 +8,8 @@
 
 ### Perbaikan splash screen (2026-12-30)
 
+- **Versi 0.3.1** (2027-01-01): rilis patch di atas 0.3.0, berisi PR #10 (perbaikan splash di bawah). `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 3001 (> 3000). `cargo test -p pdf-core`, clippy, `pnpm check` dan `pnpm test` hijau. Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.3.0 dihapus), `SHA256SUMS-0.3.1.txt` dicek. Sebelum versi dinaikkan, build debug dengan kode yang sama dijalankan di HP Android user dan user menyatakan berhasil. Belum diuji: APK rilis di perangkat, installer dan exe rilis Windows.
+
 Dilaporkan user setelah 0.3.0. Di Android, splash sistem tampil "terzoom" dengan tulisan membengkak, lalu layar putih, lalu splash web yang lebih singkat. Di desktop, jendela putih sekitar 1 detik sebelum splash.
 
 - **Tulisan membengkak (Android).** Penyebab, dari `SplashScreenView.java` (AOSP): branding image dipasang sebagai *background* view berukuran tetap 200 × 80 dp (`starting_surface_brand_image_width/height`), jadi direntangkan memenuhi kotak tanpa menjaga proporsi. Wordmark 124,6 × 24 dp menjadi 1,6× lebih lebar dan 3,3× lebih tinggi. Perbaikan: `scripts/splash-wordmark.py` kini membuat kotak persis 200 × 80 dp, dengan teks (tetap 124,6 dp) di tengah horizontal dan huruf kapital di tengah vertikal. Splash web memakai kotak yang sama, 60 px dari bawah, jadi teks naik ±27 px dari posisi sebelumnya dan sama dengan Android. Simulasi menggambar branding seperti sistem: versi 0.3.0 mereproduksi teks yang membengkak, versi baru tidak berubah bentuk.
