@@ -6,6 +6,21 @@
 
 ## Done
 
+### Satu splash di Android, tanpa nama app (2027-01-02)
+
+- **Versi 0.3.2** (2027-01-02): rilis patch di atas 0.3.1, berisi perbaikan di bawah. `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 3002 (> 3001). `cargo test -p pdf-core`, clippy, fmt, `pnpm check`, `pnpm test` dan lint hijau. Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.3.1 dihapus), `SHA256SUMS-0.3.2.txt` dicek. Smoke test exe rilis (WebView2 + CDP): halaman Split tampil, splash hilang, tanpa error konsol. Belum diuji: APK rilis 0.3.2 di perangkat (kode yang sama sudah diuji user) dan installer Windows.
+
+Dilaporkan user: splash sistem hilang, layar kosong (putih atau hitam), lalu splash kedua, baru app. Direproduksi lewat rekaman layar di HP user (Android 16, 0.3.1).
+
+- **Penyebab.** Splash sistem Android 12+ hilang begitu activity menggambar frame pertama (±0,7 dtk di HP user), saat WebView masih kosong. Splash web yang muncul sesudahnya adalah splash kedua. Perbaikan 0.3.1 hanya menyamakan warna jedanya.
+- **Perbaikan (Android 12+).** `MainActivity.kt` menahan splash sistem dengan `OnPreDrawListener` (usulan yang dulu ditunda) sampai app siap. Halaman memberi tahu lewat jembatan JavaScript `AndroidLaunch.ready()`, dipasang di `onWebViewCreate` sebelum halaman pertama dimuat. `revealApp()` membuang splash web di baliknya, lalu memanggil `ready()`. Splash sistem dilepas setelah `postVisualStateCallback` (cadangan 500 ms), atau paling lama 6 dtk kalau halaman tidak pernah memanggil. `setOnExitAnimationListener` membuang splash sekaligus, karena animasi keluar sistem menghilangkan ikon lebih dulu. Aturan keep R8 untuk jembatan ada di `proguard-rules.pro`.
+- Android 7–11 (tanpa splash sistem) dan desktop tetap memakai splash web.
+- **Nama app dihapus dari semua splash** (permintaan user), jadi tinggal ikon: wordmark di `src/app.html` dan `static/splash.css`, `windowSplashScreenBrandingImage`, `drawable/splash_branding.xml`, dan `scripts/splash-wordmark.py`. Uraian wordmark di entri lama di bawah tidak berlaku lagi.
+- **Diuji di HP user** (APK rilis arm64, sebelum `setOnExitAnimationListener` dan penghapusan nama): splash tetap tampil lalu langsung ke halaman Split, tanpa layar kosong dan tanpa splash kedua. Dari log sistem, splash tampil 1,2–1,5 dtk (2,9 dtk pada pembukaan pertama setelah pemasangan).
+- **APK akhir** (splash dibuang sekaligus, tanpa nama) dipasang di HP user, dan user menyatakan sudah oke.
+- **Belum diuji**: Android 7–11. Emulator tidak bisa dipakai karena RAM komputer habis.
+- Test: `splash.test.ts` +1. Di Windows dengan RAM 8 GB, build dua arsitektur sekaligus gagal kehabisan memori; build satu per satu.
+
 ### Perbaikan splash screen (2026-12-30)
 
 - **Versi 0.3.1** (2027-01-01): rilis patch di atas 0.3.0, berisi PR #10 (perbaikan splash di bawah). `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 3001 (> 3000). `cargo test -p pdf-core`, clippy, `pnpm check` dan `pnpm test` hijau. Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.3.0 dihapus), `SHA256SUMS-0.3.1.txt` dicek. Sebelum versi dinaikkan, build debug dengan kode yang sama dijalankan di HP Android user dan user menyatakan berhasil. Belum diuji: APK rilis di perangkat, installer dan exe rilis Windows.
