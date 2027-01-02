@@ -55,6 +55,17 @@ describe('revealApp', () => {
 		vi.unstubAllGlobals();
 		showMainWindow.mockClear();
 		delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+		delete (window as unknown as Record<string, unknown>).AndroidLaunch;
+	});
+
+	it('on Android 12+ removes the web splash at once, then lets the system splash go', () => {
+		setup(false);
+		const ready = vi.fn(() => expect(document.getElementById('splash')).toBeNull());
+		(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+		(window as unknown as Record<string, unknown>).AndroidLaunch = { ready };
+		revealApp();
+		expect(ready).toHaveBeenCalledOnce();
+		expect(showMainWindow).not.toHaveBeenCalled();
 	});
 
 	it('on desktop shows the hidden window, then fades the splash', () => {

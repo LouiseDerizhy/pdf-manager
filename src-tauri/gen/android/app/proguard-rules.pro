@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The launch screen bridge (MainActivity.kt) is only called from the page's JavaScript.
+-keepclassmembers class com.derizhy.pdfmanager.MainActivity$* {
+  @android.webkit.JavascriptInterface <methods>;
+}
