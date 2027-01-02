@@ -8,6 +8,8 @@
 
 ### Satu splash di Android, tanpa nama app (2027-01-02)
 
+- **Versi 0.3.2** (2027-01-02): rilis patch di atas 0.3.1, berisi perbaikan di bawah. `package.json`, `tauri.conf.json`, kedua `Cargo.toml` dan `Cargo.lock` disamakan. `versionCode` Android 3002 (> 3001). `cargo test -p pdf-core`, clippy, fmt, `pnpm check`, `pnpm test` dan lint hijau. Build: MSI + NSIS bertanda tangan, APK rilis arm64 lolos `apksigner verify` (v2, CN=Louise Derizhy); hasil di `/dist-release` (0.3.1 dihapus), `SHA256SUMS-0.3.2.txt` dicek. Smoke test exe rilis (WebView2 + CDP): halaman Split tampil, splash hilang, tanpa error konsol. Belum diuji: APK rilis 0.3.2 di perangkat (kode yang sama sudah diuji user) dan installer Windows.
+
 Dilaporkan user: splash sistem hilang, layar kosong (putih atau hitam), lalu splash kedua, baru app. Direproduksi lewat rekaman layar di HP user (Android 16, 0.3.1).
 
 - **Penyebab.** Splash sistem Android 12+ hilang begitu activity menggambar frame pertama (±0,7 dtk di HP user), saat WebView masih kosong. Splash web yang muncul sesudahnya adalah splash kedua. Perbaikan 0.3.1 hanya menyamakan warna jedanya.
@@ -15,7 +17,8 @@ Dilaporkan user: splash sistem hilang, layar kosong (putih atau hitam), lalu spl
 - Android 7–11 (tanpa splash sistem) dan desktop tetap memakai splash web.
 - **Nama app dihapus dari semua splash** (permintaan user), jadi tinggal ikon: wordmark di `src/app.html` dan `static/splash.css`, `windowSplashScreenBrandingImage`, `drawable/splash_branding.xml`, dan `scripts/splash-wordmark.py`. Uraian wordmark di entri lama di bawah tidak berlaku lagi.
 - **Diuji di HP user** (APK rilis arm64, sebelum `setOnExitAnimationListener` dan penghapusan nama): splash tetap tampil lalu langsung ke halaman Split, tanpa layar kosong dan tanpa splash kedua. Dari log sistem, splash tampil 1,2–1,5 dtk (2,9 dtk pada pembukaan pertama setelah pemasangan).
-- **Belum diuji di perangkat**: APK akhir (splash dibuang sekaligus, tanpa nama), mode gelap, dan Android 7–11. Emulator tidak bisa dipakai karena RAM komputer habis.
+- **APK akhir** (splash dibuang sekaligus, tanpa nama) dipasang di HP user, dan user menyatakan sudah oke.
+- **Belum diuji**: Android 7–11. Emulator tidak bisa dipakai karena RAM komputer habis.
 - Test: `splash.test.ts` +1. Di Windows dengan RAM 8 GB, build dua arsitektur sekaligus gagal kehabisan memori; build satu per satu.
 
 ### Perbaikan splash screen (2026-12-30)
